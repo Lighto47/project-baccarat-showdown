@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Baccarat Showdown - v1.5.6I release</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Source+Code+Pro:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root{ 
+            --card-w: clamp(50px, 16vw, 60px);
+            --card-h: calc(var(--card-w) * 1.4);
+            --chip-size: clamp(40px, 12vw, 48px);
+            --glow-player: #3b82f6; --glow-banker: #ef4444; --glow-tie: #10b981; --glow-pair: #f59e0b; --glow-chip: #fbbf24;
+            --cyan-glow: #00ffff;
+        }
+        html, body { height: 100%; -webkit-font-smoothing: antialiased; overflow: hidden; }
+        body { font-family: 'Roboto', sans-serif; touch-action: manipulation; -webkit-tap-highlight-color: transparent; background: #000; }
+        
+        .table-bg { background: #000; position: relative; overflow: hidden; }
+        .stars { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-image: radial-gradient(2px 2px at 20px 30px, #eee, rgba(0,0,0,0)), radial-gradient(2px 2px at 40px 70px, #fff, rgba(0,0,0,0)), radial-gradient(2px 2px at 50px 160px, #ddd, rgba(0,0,0,0)), radial-gradient(2px 2px at 90px 40px, #fff, rgba(0,0,0,0)), radial-gradient(2px 2px at 130px 80px, #fff, rgba(0,0,0,0)), radial-gradient(2px 2px at 160px 120px, #ddd, rgba(0,0,0,0)); background-repeat: repeat; background-size: 200px 200px; animation: zoom 25s infinite; opacity: 0; }
+        .stars:nth-of-type(1) { background-position: 50% 50%; animation-delay: 0s; }
+        .stars:nth-of-type(2) { background-position: 20% 60%; animation-delay: 5s; }
+        .stars:nth-of-type(3) { background-position: -20% -30%; animation-delay: 10s; }
+        @keyframes zoom { 0% { opacity: 0; transform: scale(0.5); animation-timing-function: ease-in; } 10% { opacity: 1; transform: scale(0.7); animation-timing-function: linear; } 85% { opacity: 1; transform: scale(1.2); animation-timing-function: ease-out; } 100% { opacity: 0; transform: scale(1.4); } }
+
+        .hand-container { min-height: calc(var(--card-h) + 16px); position: relative;}
+        .initial-cards, .third-card-spot { position: relative; min-width: var(--card-w); min-height: var(--card-h); }
+        .initial-cards { display: flex; justify-content: center; gap: 8px; }
+        .third-card-spot { margin-top: 8px; }
+
+        .card-placeholder:empty::before { content: ''; display: block; width: var(--card-w); height: var(--card-h); border-radius: 8px; background: linear-gradient(to bottom, transparent 50%, rgba(0, 255, 255, 0.08) 50%); background-size: 100% 4px; border: 1px solid rgba(0, 255, 255, 0.2); box-shadow: inset 0 0 15px rgba(0, 255, 255, 0.1); transition: all 0.3s; }
+        .third-card-spot.card-placeholder:empty::before { transform: rotate(90deg); }
+
+        .main-layout { display: flex; flex-direction: column; height: 100%; position: relative; z-index: 1; background: radial-gradient(ellipse at 50% 50%, rgba(8, 28, 24, 0.8) 0%, rgba(4, 13, 11, 0.8) 70%, rgba(0,0,0,0.9) 100%); }
+        .top-bar { flex-shrink: 0; position: relative; z-index: 10; padding: 4px 8px; }
+        .bottom-controls { flex-shrink: 0; padding: 4px 8px;}
+        .game-area-wrapper { flex-grow: 1; min-height: 0; overflow-y: auto; position: relative; }
+
+        .chip { width: var(--chip-size); height: var(--chip-size); transition: all .2s ease-out; cursor: pointer; border: 2px solid rgba(255,255,255,0.08); box-shadow: 0 4px 12px rgba(0,0,0,0.3), inset 0 1px 3px rgba(255,255,255,0.1); flex-shrink: 0; }
+        .chip:hover { transform: translateY(-4px); }
+        .chip.selected { transform: scale(1.15) translateY(-3px) !important; border-color: var(--glow-chip); box-shadow: 0 0 15px 2px var(--glow-chip), 0 0 5px var(--glow-chip) inset, 0 8px 25px -8px var(--glow-chip); outline: 2px solid var(--glow-chip); }
+        
+        #game-screen.xray-on .card:not(.flipped):not(.flying-card-placeholder):not(.joker-card) { border: none; background: transparent; }
+        #game-screen.xray-on .card:not(.flipped) .card-inner { animation: hologram-pulse 4s ease-in-out infinite; box-shadow: none; }
+        @keyframes hologram-pulse { 0%, 100% { filter: drop-shadow(0 0 4px var(--cyan-glow)); } 50% { filter: drop-shadow(0 0 12px var(--cyan-glow)); } }
+        #game-screen.xray-on .card:not(.flipped) .card-back { background: transparent; }
+        #game-screen.xray-on .card:not(.flipped) .card-front { opacity: 1; transform: rotateY(0deg); z-index: 1; background: transparent; border: 2px solid rgba(0, 255, 255, 0.8); box-shadow: inset 0 0 10px rgba(0, 255, 255, 0.5); position: relative; }
+        #game-screen.xray-on .card:not(.flipped) .card-front::after { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, transparent 50%, rgba(0, 255, 255, 0.15) 50%); background-size: 100% 4px; animation: scanline-move 4s linear infinite; z-index: 2; pointer-events: none; }
+        @keyframes scanline-move { from { background-position: 0 0; } to { background-position: 0 var(--card-h); } }
+        #game-screen.xray-on .card:not(.flipped) .card-front .card-rank,
+        #game-screen.xray-on .card:not(.flipped) .card-front .card-suit { color: var(--cyan-glow); text-shadow: 0 0 5px var(--cyan-glow), 0 0 10px var(--cyan-glow), 0 0 20px var(--cyan-glow); transform: scaleX(-1); }
+        
+        .fade-out-fast { animation: fade-out-fast 0.25s forwards; }
+        .fade-in-fast { animation: fade-in-fast 0.25s forwards; }
+        @keyframes fade-out-fast { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.95); } }
+        @keyframes fade-in-fast { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+        #message { font-size: 1.25rem; }
+        .third-card-spot .card { transform: rotate(90deg); transform-origin: center; }
+
+        .payout-popup.loss { color: #f87171; text-shadow: 0 0 8px #f87171; animation: fade-down-out 1.5s ease-out forwards; } @keyframes fade-down-out { from { opacity: 1; transform: translate(-50%, -50%) scale(0.8); } to { opacity: 0; transform: translate(-50%, 50%) scale(1.2); } } #history-grid { display: grid; grid-template-columns: repeat(auto-fill, 24px); gap: 4px; justify-content: center; transition: height 0.3s ease-out; } #history-grid.collapsed { height: 0 !important; overflow: hidden; margin-top: 0; padding-top: 0; padding-bottom: 0;} .history-bead { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; position: relative; } .bead-P { background-color: #3b82f6; border: 1px solid #93c5fd; } .bead-B { background-color: #ef4444; border: 1px solid #fca5a5; } .bead-T { background-color: #10b981; border: 1px solid #6ee7b7; } .bead-pair-dot { position: absolute; width: 6px; height: 6px; border-radius: 50%; } .bead-pp { background-color: #3b82f6; top: 2px; left: 2px; } .bead-bp { background-color: #ef4444; bottom: 2px; right: 2px; } #achievements-modal { transition: opacity 0.3s, visibility 0.3s; } #achievements-modal:not(.visible) { opacity: 0; visibility: hidden; } #achievements-modal.visible { opacity: 1; visibility: visible; } #custom-bet-input, #balance-input { -moz-appearance: textfield; } #custom-bet-input::-webkit-outer-spin-button, #custom-bet-input::-webkit-inner-spin-button, #balance-input::-webkit-outer-spin-button, #balance-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; } .bet-area{position:relative;background:rgba(0,0,0,.25);}.bet-area .bet-amount{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:1px 6px;border-radius:6px;font-size:14px;font-weight:700;color:#facc15;transition:opacity .3s;opacity:0;pointer-events:none;text-shadow:0 1px 2px #000}.bet-area .bet-amount:not(:empty){opacity:1}.bet-area.glowing{animation:idle-glow 5s infinite ease-in-out}.bet-area:hover:not(.disabled){transform:translateY(-3px);box-shadow:0 0 20px -5px var(--glow-color,#fff)}.bet-area.player-bet-glow{--glow-color:var(--glow-player)}.bet-area.banker-bet-glow{--glow-color:var(--glow-banker)}.bet-area.tie-bet-glow{--glow-color:var(--glow-tie)}.bet-area.pair-bet-glow{--glow-color:var(--glow-pair)}.bet-area.losing-bet{opacity:.6;filter:grayscale(60%);transform:none!important;box-shadow:none!important}.bet-area.disabled{cursor:not-allowed; opacity: 0.7;}.hand-container{display:flex;flex-direction:column;align-items:center;}.card{width:var(--card-w);height:var(--card-h);perspective:1200px;position:relative;flex-shrink:0;transition:box-shadow .3s,border .3s, transform .5s, opacity .3s}.card-inner{position:relative;width:100%;height:100%;transition:transform .7s cubic-bezier(.2,.9,.3,1);transform-style:preserve-3d}
+        .inventory-container:not(.revealed) .card:not(.joker-card) .card-inner { transform: rotateY(0deg); } .inventory-container.revealed .card .card-inner, .card.flipped .card-inner { transform: rotateY(180deg); }
+        .card-front,.card-back{position:absolute;width:100%;height:100%;-webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:8px;box-shadow:0 6px 15px rgba(0,0,0,.4);overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;align-items:center}.card-front{background:linear-gradient(180deg,#fff,#f3f3f3);color:#111;padding:4px;transform:rotateY(180deg);font-weight:700;z-index:2}.card-back{background:linear-gradient(135deg,#b91c1c,#7f1d1d);border:2px solid rgba(255,255,255,.12)}.card-rank{font-size: clamp(10px, 3vw, 14px); line-height:1;transition: transform 0.3s;}.card-suit{font-size: clamp(18px, 5vw, 24px);transition: transform 0.3s;}.score-display.xray-visible{opacity:1!important}#message-box{pointer-events:none;z-index:60;position:absolute;top:50%;left:50%;width:90%;max-width:400px;transform:translate(-50%,-50%) scale(.9);opacity:0;transition:opacity .4s}#message-box.visible{transform:translate(-50%,-50%) scale(1);opacity:1;animation:message-bounce-in .5s cubic-bezier(.2,.9,.3,1.2) forwards}#message{background:0 0;font-weight:900;color:#fff;text-shadow:0 0 5px rgba(0,0,0,1),0 0 10px rgba(0,0,0,1),0 0 15px #facc15}.timer-container{position:relative;width:36px;height:36px}.timer-progress{stroke:#facc15;stroke-width:4;fill:transparent;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset 1s linear}.timer-text{font-size:1rem;font-weight:900;color:#fff;text-shadow:0 0 5px rgba(0,0,0,.6)}.payout-popup{position:absolute;top:50%;left:50%;color:#facc15;font-weight:900;font-size:1rem;text-shadow:0 0 8px #facc15;animation:fade-up-out 1.5s ease-out forwards;pointer-events:none}.action-button:disabled{opacity:.5;cursor:not-allowed;filter:grayscale(50%);transform:scale(1)!important}.scrollbar-hide::-webkit-scrollbar{display:none}.scrollbar-hide{-ms-overflow-style:none;scrollbar-width:none}@keyframes win-glow{50%{box-shadow:0 0 35px 5px var(--glow-color,#fff),inset 0 0 20px 0 var(--glow-color,#fff)}}.win-animation{animation:win-glow 1.5s ease-in-out}@keyframes fade-up-out{from{opacity:1;transform:translate(-50%,-50%) scale(.8)}to{opacity:0;transform:translate(-50%,-150%) scale(1.2)}}.flying-chip{position:fixed;border-radius:50%;z-index:100;transition:all .5s cubic-bezier(.3,0,.8,.6);pointer-events:none}
+        
+        @keyframes deal-in { 0% { transform: translateY(-150px) scale(0.5) rotate(-10deg); opacity: 0; } 100% { transform: translateY(0) scale(1) rotate(0); opacity: 1; } }
+        @keyframes deal-in-rotated { 0% { transform: translateY(-150px) scale(0.5) rotate(80deg); opacity: 0; } 100% { transform: translateY(0) scale(1) rotate(90deg); opacity: 1; } }
+        .card.deal-in { animation: deal-in 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both; }
+        .third-card-spot .card.deal-in { animation-name: deal-in-rotated; }
+
+        .bet-area.pulse{animation:bet-placed-pulse .4s ease-out} @keyframes bet-placed-pulse{0%{transform:scale(1) translateY(0)}50%{transform:scale(1.08) translateY(-3px)}100%{transform:scale(1) translateY(0)}} @keyframes message-bounce-in{0%{transform:translate(-50%,-50%) scale(.8);opacity:0}50%{transform:translate(-50%,-50%) scale(1.05);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:1}} @keyframes idle-glow { 0%, 100% { box-shadow: 0 0 8px -4px var(--glow-color, #fff); } 50% { box-shadow: 0 0 15px 0px var(--glow-color, #fff); } }
+        .timer-container.low-time #timer-text { color: #ef4444; animation: pulse-red 1s infinite; }
+        .timer-container.low-time #timer-progress { stroke: #ef4444; }
+        @keyframes pulse-red { 50% { transform: scale(1.1); text-shadow: 0 0 10px #ef4444; } }
+
+        .payout-intro-text { position: absolute; font-size: 2.5rem; font-weight: 900; color: #f59e0b; text-shadow: 0 0 8px #f59e0b, 0 0 16px #f59e0b, 0 0 24px #000; z-index: 55; pointer-events: none; opacity: 0; animation: intro-text-anim 2s cubic-bezier(0.1, 0.8, 0.2, 1) forwards; text-align: center; display: flex; align-items: center; justify-content: center; }
+        @keyframes intro-text-anim { 0% { transform: scale(0.7); opacity: 0; } 20% { transform: scale(1.1); opacity: 1; } 80% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.8); opacity: 0; } }
+        .special-payout-glow { --glow-color: #f59e0b; animation: special-payout-pulse 1.5s infinite ease-in-out, idle-glow 5s infinite ease-in-out; border: 1px solid var(--glow-color); }
+        @keyframes special-payout-pulse { 0%, 100% { box-shadow: 0 0 10px 0px var(--glow-color); } 50% { box-shadow: 0 0 25px 5px var(--glow-color); } }
+
+        .resource-card { width: calc(var(--card-w) * 0.7); height: calc(var(--card-h) * 0.7); transition: all 0.2s; border: 2px solid transparent; }
+        
+        .flying-card, .extra-card-on-table { position: fixed; z-index: 101; pointer-events: none; }
+        .flying-card { transition: left 0.8s cubic-bezier(0.4, 0, 0.6, 1), top 0.8s cubic-bezier(0.4, 0, 0.6, 1), transform 0.8s cubic-bezier(0.4, 0, 0.6, 1), opacity 0.8s ease-in-out; }
+        @keyframes player-snatch { 0% { transform: translate(0, 0) scale(1.2) rotate(15deg); } 100% { transform: translate(var(--tx), var(--ty)) scale(0.5) rotate(360deg); } }
+        @keyframes dealer-reclaim { 0% { transform: translate(0, 0) scale(1.2) rotate(15deg); } 100% { transform: translate(0, -200px) scale(0.3) rotate(-90deg); opacity: 0; } }
+
+
+        .swapped-in-glow { animation: swapped-glow 2s ease-out; }
+        @keyframes swapped-glow { 0% { box-shadow: 0 0 0 0 transparent; } 25%, 75% { box-shadow: 0 0 30px 8px #ef4444; } 50%, 100% { box-shadow: 0 0 0 0 transparent; } }
+
+        .win-flash-glow { animation: win-flash-anim 2s ease-out; }
+        @keyframes win-flash-anim { 0% { box-shadow: 0 0 0px 0px #facc15; } 50% { box-shadow: 0 0 40px 10px #facc15; } 100% { box-shadow: 0 0 0px 0px #facc15; } }
+    
+        #achievement-popup { position: fixed; top: 15%; left: 50%; transform: translateX(-50%); z-index: 200; transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); opacity: 0; visibility: hidden; transform: translate(-50%, -20px); }
+        #achievement-popup.visible { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+        .swap-turn { font-size: 1rem; transition: all 0.3s; }
+        .swap-turn.available { color: #facc15; text-shadow: 0 0 5px #facc15; animation: pulse-yellow 2s infinite; }
+        .swap-turn.used { color: #4b5563; }
+        .swap-turn.bonus { color: #22c55e; text-shadow: 0 0 8px #22c55e; animation: pulse-green 1.5s infinite; }
+        @keyframes pulse-yellow { 50% { filter: brightness(1.5); } }
+        @keyframes pulse-green { 50% { filter: brightness(1.8); } }
+        
+        #dealer-swap-rate, #player-swap-rate {font-size: 0.65rem; color: #9ca3af;}
+        .bonus-rate { display: inline-block; }
+        .bonus-plus { animation: bonus-in-anim 0.5s ease-out forwards; }
+        .bonus-minus { animation: bonus-out-anim 0.5s ease-out forwards; }
+        @keyframes bonus-in-anim { from { opacity: 0; transform: translateY(-10px); color: #22c55e; text-shadow: 0 0 5px #22c55e;} to { opacity: 1; transform: translateY(0); color: #22c55e; text-shadow: 0 0 5px #22c55e;} }
+        @keyframes bonus-out-anim { from { opacity: 1; transform: translateY(0); color: #ef4444; text-shadow: 0 0 5px #ef4444;} to { opacity: 0; transform: translateY(10px); color: #ef4444; text-shadow: 0 0 5px #ef4444;} }
+
+        .info-popup { position: absolute; z-index: 210; padding: 4px 8px; border-radius: 6px; font-size: 0.7rem; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.5); animation: info-popup-anim 5s ease-out forwards; }
+        .info-popup.buff { background: rgba(34, 197, 94, 0.2); border: 1px solid #22c55e; color: #a7f3d0; }
+        .info-popup.debuff { background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fca5a5; }
+        @keyframes info-popup-anim { 0% { opacity: 0; transform: translateY(10px); } 10% { opacity: 1; transform: translateY(0); } 90% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-10px); } }
+
+        /* Console Styles */
+        #console-modal { z-index: 300; transition: all 0.3s ease-out; background-color: rgba(10, 10, 15, 0.7); font-family: 'Source Code Pro', monospace; }
+        #console-output { }
+        #console-input { font-family: 'Source Code Pro', monospace; background: #27272a; border: 1px solid #52525b; color: #a1a1aa; }
+        .console-line.output .prompt { color: #f59e0b; } .console-line.output .text { color: #e4e4e7; }
+        .console-line.error .text { color: #ef4444; } .console-line.success .text { color: #22c55e; }
+        .console-line.info .text { color: #38bdf8; } .console-line.help .usage { color: #eab308; } .console-line.help .desc { color: #a1a1aa; }
+        #command-suggestions { bottom: 100%; left: 0; right: 0; }
+        .suggestion-item { cursor: pointer; } .suggestion-item:hover, .suggestion-item.selected { background-color: #3f3f46; }
+
+        .joker-card .card-front { background: linear-gradient(135deg, #4f46e5, #a21caf); color: white; }
+        
+        #fps-meter { position: fixed; top: 8px; left: 8px; z-index: 999; background: rgba(0,0,0,0.5); color: #0f0; padding: 2px 5px; font-family: 'Source Code Pro', monospace; font-size: 12px; border-radius: 3px; }
+
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex items-center justify-center p-2 w-full h-full">
+
+    <div id="fps-meter" class="hidden"></div>
+    <div id="app-container" class="w-full max-w-md h-full table-bg rounded-2xl shadow-2xl relative">
+        <div class="stars"></div><div class="stars"></div><div class="stars"></div>
+        
+        <div id="lobby-screen" class="absolute inset-0 z-40 flex flex-col justify-center items-center p-4">
+            <div class="text-center">
+                <h1 class="text-5xl font-black text-yellow-300 tracking-wider" style="text-shadow: 0 0 15px #facc15;">Baccarat Showdown</h1>
+                <p class="text-xl font-bold text-white mt-1">version: 1.5.6I release</p>
+            </div>
+            <div class="mt-12 w-full max-w-xs space-y-4">
+                 <div class="relative">
+                    <label for="balance-input" class="absolute -top-2.5 left-3 px-1 text-sm text-yellow-300 bg-[#061210]">Nhập vốn khởi điểm</label>
+                    <input id="balance-input" type="number" placeholder="Mặc định: 5,000,000" class="w-full bg-transparent border-2 border-yellow-500/50 rounded-lg p-3 text-center text-white text-lg focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400">
+                </div>
+                <button id="start-game-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-8 rounded-lg text-xl transition-transform active:scale-95 shadow-lg">BẮT ĐẦU CHƠI</button>
+            </div>
+            <div class="absolute bottom-4 text-center text-gray-400 text-sm">
+                <p>Created by Thành Quang (Lighto)</p>
+            </div>
+        </div>
+
+        <div id="achievement-popup" class="w-11/12 max-w-xs bg-gradient-to-br from-yellow-500 to-orange-600 rounded-xl shadow-2xl p-4 border-2 border-yellow-300">
+            <h3 class="font-bold text-lg text-white text-center" style="text-shadow: 0 1px 3px rgba(0,0,0,0.5);">🏆 Thành Tựu Mở Khóa! 🏆</h3>
+            <p id="achievement-popup-name" class="text-center text-white font-semibold my-2"></p>
+            <p class="text-center text-yellow-200 text-sm mb-3">Phần thưởng: 1 lá bài ngẫu nhiên</p>
+            <button id="achievement-claim-btn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded-lg transition-transform active:scale-95 shadow-lg">NHẬN</button>
+        </div>
+        
+        <div id="console-modal" class="absolute inset-0 p-4 flex flex-col justify-end hidden">
+            <button id="console-close-btn" class="absolute top-2 right-3 text-gray-400 hover:text-white text-2xl font-bold">&times;</button>
+            <div id="console-output" class="flex-grow overflow-y-auto text-sm space-y-1 mb-2 pr-2 scrollbar-hide"></div>
+            <div class="relative">
+                <div id="command-suggestions" class="absolute w-full bg-zinc-800 rounded-t-md p-1"></div>
+                <input type="text" id="console-input" class="w-full p-2 rounded-md focus:outline-none focus:ring-2 focus:ring-yellow-400" placeholder="Nhập lệnh... (/help để xem danh sách)">
+            </div>
+        </div>
+
+        <div id="game-screen" class="hidden w-full h-full main-layout">
+            <div class="top-bar flex-shrink-0 flex justify-between items-start p-2 border-b-2 border-yellow-500/30">
+                <!-- Dealer Inventory -->
+                <div id="dealer-inventory-container" class="inventory-container p-1 bg-black/30 rounded-lg cursor-pointer">
+                    <div id="dealer-resource-cards" class="flex gap-1 flex-wrap" style="max-width: 150px;"></div>
+                </div>
+
+                <!-- Dealer Info & Timer (Moved to top-right) -->
+                <div class="flex flex-col items-end gap-1">
+                    <div id="dealer-balance-info" class="flex items-center gap-1">
+                        <span class="text-xs text-red-300">Nhà Cái:</span>
+                        <span id="top-dealer-balance" class="text-sm font-bold text-red-400">...</span>
+                    </div>
+                    <div id="timer-container" class="timer-container flex items-center justify-center">
+                        <svg class="w-full h-full" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="rgba(0,0,0,0.3)"></circle><circle id="timer-progress" class="timer-progress" cx="18" cy="18" r="16" stroke-dasharray="100.5 100.5" stroke-dashoffset="0"></circle></svg>
+                        <span id="timer-text" class="timer-text absolute"></span>
+                    </div>
+                    <div id="dealer-swap-turns" class="flex items-center gap-1 text-xs">
+                        <span class="text-gray-400 font-semibold">Swap:</span>
+                        <div class="flex gap-1" id="dealer-swap-display"></div>
+                    </div>
+                    <div id="dealer-swap-rate"></div>
+                </div>
+            </div>
+
+            <div class="game-area-wrapper scrollbar-hide">
+                <div id="intro-text-container" class="absolute inset-0 pointer-events-none z-50"></div>
+                <!-- Player Inventory -->
+                <div id="player-inventory-container" class="inventory-container absolute bottom-2 right-2 z-30 p-1 bg-black/30 rounded-lg cursor-pointer">
+                     <div id="player-resource-cards" class="flex gap-1 flex-wrap justify-end" style="max-width: 150px;"></div>
+                </div>
+
+                <div class="flex-grow flex flex-col min-h-0 p-2 relative">
+                     <div class="grid grid-cols-3 gap-2">
+                        <div id="player-pair-bet" data-bet="playerPair" class="bet-area pair-bet-glow rounded-lg p-1 text-center h-16 flex flex-col justify-center items-center transition-transform"><div class="font-bold text-yellow-300 text-xs">CON ĐÔI</div><div class="text-xs text-gray-200">1:11</div><div class="bet-amount"></div></div>
+                        <div id="tie-bet" data-bet="tie" class="bet-area tie-bet-glow rounded-lg p-1 text-center h-16 flex flex-col justify-center items-center transition-transform"><div class="font-bold text-green-400 text-xs">HÒA</div><div class="text-xs text-gray-200">1:8</div><div class="bet-amount"></div></div>
+                        <div id="banker-pair-bet" data-bet="bankerPair" class="bet-area pair-bet-glow rounded-lg p-1 text-center h-16 flex flex-col justify-center items-center transition-transform"><div class="font-bold text-yellow-300 text-xs">CÁI ĐÔI</div><div class="text-xs text-gray-200">1:11</div><div class="bet-amount"></div></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mt-2">
+                        <div class="flex flex-col gap-1">
+                            <div id="player-bet" data-bet="player" class="bet-area player-bet-glow rounded-lg p-1 text-center h-20 flex flex-col justify-center items-center transition-transform"><div class="font-bold text-blue-400 text-base">TAY CON</div><div class="text-xs text-gray-200">1:1</div><div class="bet-amount"></div></div>
+                            <div id="player-dragon-bet" data-bet="playerDragon" class="bet-area player-bet-glow rounded-lg p-1 text-center h-12 flex flex-col justify-center items-center transition-transform"><div class="font-bold text-blue-300 text-xs">LONG BẢO</div><div class="text-xs text-gray-200">Max x30</div><div class="bet-amount"></div></div>
+                        </div>
+                         <div class="flex flex-col gap-1">
+                            <div id="banker-bet" data-bet="banker" class="bet-area banker-bet-glow rounded-lg p-1 text-center h-20 flex flex-col justify-center items-center transition-transform"><div class="font-bold text-red-400 text-base">NHÀ CÁI</div><div class="text-xs text-gray-200">1:0.95</div><div class="bet-amount"></div></div>
+                            <div id="banker-dragon-bet" data-bet="bankerDragon" class="bet-area banker-bet-glow rounded-lg p-1 text-center h-12 flex flex-col justify-center items-center transition-transform"><div class="font-bold text-red-300 text-xs">LONG BẢO</div><div class="text-xs text-gray-200">Max x30</div><div class="bet-amount"></div></div>
+                        </div>
+                    </div>
+                    <div id="message-box"><div id="message" class="text-center"></div></div>
+                    <div class="flex-grow flex items-center justify-around px-1 relative min-h-0">
+                        <div class="w-1/2 flex flex-col items-center">
+                            <div class="score-display text-base font-bold text-blue-400 mb-1 opacity-0 transition-opacity">TAY CON: <span id="player-score">0</span></div>
+                            <div id="player-cards" class="hand-container"><div class="initial-cards"></div><div class="third-card-spot card-placeholder"></div></div>
+                        </div>
+                        <div class="w-1/2 flex flex-col items-center">
+                            <div class="score-display text-base font-bold text-red-400 mb-1 opacity-0 transition-opacity">NHÀ CÁI: <span id="banker-score">0</span></div>
+                            <div id="banker-cards" class="hand-container"><div class="initial-cards"></div><div class="third-card-spot card-placeholder"></div></div>
+                        </div>
+                    </div>
+                    <div class="w-full bg-black/20 p-1 border-y-2 border-yellow-500/30 mt-auto flex-shrink-0 rounded-lg">
+                        <div class="flex justify-center items-center mb-1">
+                             <h3 class="text-center font-bold text-yellow-300 text-xs">LỊCH SỬ CẦU</h3>
+                             <button id="toggle-history-btn" class="ml-2 text-yellow-300 text-xs">▲</button>
+                        </div>
+                        <div id="history-grid" class="h-20 overflow-y-auto scrollbar-hide"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bottom-controls flex-shrink-0 flex flex-col gap-1 p-2 mt-auto border-t-2 border-yellow-500/30">
+                <div class="w-full overflow-x-auto scrollbar-hide"><div class="flex items-center space-x-2 flex-nowrap py-1">
+                    <div data-value="10000" class="chip selected flex items-center justify-center font-bold bg-gray-600 rounded-full text-sm">10K</div>
+                    <div data-value="50000" class="chip flex items-center justify-center font-bold bg-red-600 rounded-full text-sm">50K</div>
+                    <div data-value="100000" class="chip flex items-center justify-center font-bold bg-blue-600 rounded-full text-sm">100K</div>
+                    <div data-value="500000" class="chip flex items-center justify-center font-bold bg-green-600 rounded-full text-sm">500K</div>
+                    <div data-value="1000000" class="chip flex items-center justify-center font-bold bg-purple-600 rounded-full text-sm">1M</div>
+                    <div data-value="10000000" class="chip flex items-center justify-center font-bold bg-orange-500 rounded-full text-sm">10M</div>
+                    <div data-value="50000000" class="chip flex items-center justify-center font-bold bg-black border-2 border-yellow-400 rounded-full text-sm">50M</div>
+                    <div data-value="100000000" class="chip flex items-center justify-center font-bold bg-pink-600 rounded-full text-sm">100M</div>
+                </div></div>
+                 <div class="flex justify-center items-center py-1 px-2">
+                    <div class="flex flex-col items-center">
+                        <div class="flex items-center gap-1 text-xs mb-1">
+                            <span class="text-gray-400 font-semibold">Swap:</span>
+                            <div class="flex gap-1" id="player-swap-display"></div>
+                        </div>
+                        <div class="text-xs text-blue-300">Số dư:</div>
+                        <div id="bottom-player-balance" class="text-base font-bold text-yellow-300 leading-tight">0đ</div>
+                    </div>
+                    <button id="console-toggle-btn" class="icon-btn absolute right-2 bg-gray-600/80 hover:bg-gray-700/80 rounded-full text-base w-7 h-7 flex items-center justify-center font-bold">&gt;_</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    try {
+        document.addEventListener('DOMContentLoaded', () => {
+            const $ = s => document.querySelector(s);
+            const $$ = s => Array.from(document.querySelectorAll(s));
+
+            let CONFIG = { INITIAL_PLAYER_BALANCE: 5000000, INITIAL_DEALER_BALANCE: 500000000, NUM_DECKS: 8, PAYOUTS: { player: 1, banker: 0.95, tie: 8, playerPair: 11, bankerPair: 11 }, PLAYER_BET_TIME: 40, };
+            const DRAGON_PAYOUTS = { 9: 30, 8: 10, 7: 6, 6: 4, 5: 2, 4: 1, natural: 1 };
+            const BET_ID_MAP = { player: '#player-bet', banker: '#banker-bet', tie: '#tie-bet', playerPair: '#player-pair-bet', bankerPair: '#banker-pair-bet', playerDragon: '#player-dragon-bet', bankerDragon: '#banker-dragon-bet' };
+
+            let gameState = 'LOBBY', deck = [], selectedChipValue = 10000;
+            let pendingBets = {}, confirmedBets = {};
+            let isSoundOn = false, isXrayOn = false, timerInterval = null;
+            let dealerHintBonus = 0, gameSpeed = 1;
+            
+            let playerBalance = CONFIG.INITIAL_PLAYER_BALANCE;
+            let dealerBalance = CONFIG.INITIAL_DEALER_BALANCE;
+            let dealerSwapCount = 0, playerSwapCount = 0;
+            let playerBonusSwapTurns = 0, bonusSwapCarriedOver = false;
+            let playerSnatchBonusDuration = 0, dealerFiftyPercentLossBonusDuration = 0;
+            let wasDealerSwapThisRound = false, dealerTempSwapTurnCarryover = 0;
+            let dealerFiftyPercentLossBonusUsed = false, dealerAceActivationsThisRound = 0;
+            let dealerSwapPenaltyNextRound = 0;
+            let fpsMeterState = { visible: false, lastTime: performance.now(), frameCount: 0 };
+            let autoBetState = { isActive: false, resolve: null };
+
+
+            let sounds = {}, DOMElements = {};
+            let finalPlayerCards = [], finalBankerCards = [];
+            let currentPairPayouts = { playerPair: CONFIG.PAYOUTS.playerPair, bankerPair: CONFIG.PAYOUTS.bankerPair };
+            
+            let playerResourceCards = [], dealerResourceCards = [];
+            let maxDealerResourceCards = 6, isPlayerInventoryRevealed = false, isDealerInventoryRevealed = false;
+
+            let overrideDealerBaseSwapRate = null, overrideDealerCarelessRate = null;
+            let overridePlayerSnatchRate = null, overrideDealerSnatchRate = null;
+            
+            let achievements = {};
+            let achievementProgress = {};
+
+            function setupAchievements() {
+                achievements = {
+                    fallenAngel: { name: "Thiên Thần Sa Ngã", condition: "Đặt cược lần đầu tiên trong đời.", unlocked: false, progressKey: 'fallenAngel', goal: 1 },
+                    caughtRedHanded: { name: "Bắt Quả Tang!", condition: "Bắt quả tang nhà cái gian lận 3 lần.", unlocked: false, progressKey: 'caughtRedHanded', goal: 3 },
+                    unstoppable: { name: "Thắng Đậm!", condition: "Thắng 5 ván liên tiếp (không tính Hòa).", unlocked: false, progressKey: 'winStreak', goal: 5 },
+                    houseAlwaysWins: { name: "Khách VIP", condition: "Tổng doanh thu cược đạt 100,000,000đ.", unlocked: false, progressKey: 'totalTurnover', goal: 100000000 },
+                    absoluteVictory: { name: "Phá Sản Nhà Cái!", condition: "Khiến vốn của nhà cái bị âm.", unlocked: false },
+                    millionaire: { name: "Triệu Phú Đô La", condition: "Đạt số dư 100,000,000đ.", unlocked: false, goal: 100000000 },
+                    prophet: { name: "Nhà Tiên Tri", condition: "Thắng cược Hòa 5 lần.", unlocked: false, progressKey: 'prophet', goal: 5 },
+                    heist: { name: "Vụ Cướp Thế Kỷ", condition: "Giật thành công 10 lá bài từ nhà cái.", unlocked: false, progressKey: 'heist', goal: 10 },
+                    swapMaster: { name: "Bậc Thầy Tráo Bài", condition: "Sử dụng cả 3 lượt tráo bài và thắng ván đó.", unlocked: false },
+                    dragonAwakens: { name: "Rồng Thần Thức Tỉnh", condition: "Thắng cược Long Bảo với chênh lệch 9 điểm.", unlocked: false },
+                };
+                achievementProgress = { winStreak: 0, totalTurnover: 0 };
+                Object.keys(achievements).forEach(key => { if(achievements[key].progressKey) achievementProgress[achievements[key].progressKey] = 0; });
+            }
+
+            function init() {
+                DOMElements = {
+                    appContainer: $('#app-container'), lobbyScreen: $('#lobby-screen'), gameScreen: $('#game-screen'),
+                    startGameBtn: $('#start-game-btn'), chips: $$('.chip'), betAreas: $$('.bet-area'),
+                    messageBox: $('#message-box'), message: $('#message'), 
+                    playerCardsContainer: $('#player-cards'), bankerCardsContainer: $('#banker-cards'),
+                    playerCardsInitContainer: $('#player-cards .initial-cards'), bankerCardsInitContainer: $('#banker-cards .initial-cards'),
+                    playerThirdCardSpot: $('#player-cards .third-card-spot'), bankerThirdCardSpot: $('#banker-cards .third-card-spot'),
+                    playerScoreDisplay: $('#player-score'), bankerScoreDisplay: $('#banker-score'), historyGrid: $('#history-grid'),
+                    timerContainer: $('#timer-container'), timerProgress: $('#timer-progress'), timerText: $('#timer-text'),
+                    playerScoreContainer: $('#player-score').parentElement, bankerScoreContainer: $('#banker-score').parentElement,
+                    gameAreaWrapper: $('.game-area-wrapper'), introTextContainer: $('#intro-text-container'), 
+                    playerResourceCards: $('#player-resource-cards'), dealerResourceCards: $('#dealer-resource-cards'),
+                    playerInventoryContainer: $('#player-inventory-container'), dealerInventoryContainer: $('#dealer-inventory-container'),
+                    balanceInput: $('#balance-input'), bottomPlayerBalance: $('#bottom-player-balance'), topDealerBalance: $('#top-dealer-balance'),
+                    toggleHistoryBtn: $('#toggle-history-btn'),
+                    achievementPopup: $('#achievement-popup'), achievementPopupName: $('#achievement-popup-name'), achievementClaimBtn: $('#achievement-claim-btn'),
+                    dealerSwapDisplay: $('#dealer-swap-display'), playerSwapDisplay: $('#player-swap-display'), dealerSwapRate: $('#dealer-swap-rate'),
+                    consoleModal: $('#console-modal'), consoleToggleBtn: $('#console-toggle-btn'), consoleCloseBtn: $('#console-close-btn'),
+                    consoleInput: $('#console-input'), consoleOutput: $('#console-output'), commandSuggestions: $('#command-suggestions'),
+                    fpsMeter: $('#fps-meter'),
+                };
+                
+                setupEventListeners();
+                showLobby();
+            }
+
+            function showLobby() {
+                DOMElements.gameScreen.classList.add('hidden');
+                DOMElements.lobbyScreen.classList.remove('hidden', 'fade-out-fast');
+                DOMElements.lobbyScreen.classList.add('fade-in-fast');
+                gameState = 'LOBBY';
+            }
+            
+            async function proceedToGame() {
+                const startingBalance = parseInt(DOMElements.balanceInput.value, 10);
+
+                if (!isNaN(startingBalance) && startingBalance > 0) { playerBalance = startingBalance; } 
+                else { playerBalance = CONFIG.INITIAL_PLAYER_BALANCE; }
+                dealerBalance = CONFIG.INITIAL_DEALER_BALANCE; DOMElements.balanceInput.value = '';
+                
+                setupAchievements();
+                playerSnatchBonusDuration = 0; dealerFiftyPercentLossBonusDuration = 0;
+                dealerTempSwapTurnCarryover = 0; dealerFiftyPercentLossBonusUsed = false;
+                dealerSwapPenaltyNextRound = 0; isXrayOn = false;
+
+                DOMElements.lobbyScreen.classList.add('fade-out-fast');
+                await delay(250);
+                DOMElements.lobbyScreen.classList.add('hidden');
+                DOMElements.gameScreen.classList.remove('hidden');
+                DOMElements.gameScreen.classList.add('fade-in-fast');
+
+                DOMElements.historyGrid.innerHTML = '';
+                createAndShuffleDeck(CONFIG.NUM_DECKS);
+                playerResourceCards = []; dealerResourceCards = [];
+                for(let i = 0; i < 6; i++) { if (deck.length > 0) dealerResourceCards.push(deck.pop()); }
+                updatePlayerResourceView(); updateDealerResourceView(); updateAllBalanceDisplays();
+                startNewRound();
+            }
+
+            function updateAllBalanceDisplays() {
+                DOMElements.bottomPlayerBalance.textContent = formatCurrency(playerBalance);
+                DOMElements.topDealerBalance.textContent = formatCurrency(dealerBalance);
+            }
+            
+            function setupEventListeners() {
+                DOMElements.startGameBtn.addEventListener('click', proceedToGame);
+                DOMElements.chips.forEach(chip => chip.addEventListener('click', (e) => { if (gameState === 'BETTING') selectChip(e.currentTarget); }));
+                DOMElements.betAreas.forEach(area => { area.addEventListener('click', (e) => { if (gameState === 'BETTING' && !area.classList.contains('disabled')) placeBet(e.currentTarget.dataset.bet, selectedChipValue); }); });
+                $$('button').forEach(btn => btn.addEventListener('click', () => playSound('click')));
+                DOMElements.toggleHistoryBtn.addEventListener('click', () => { DOMElements.historyGrid.classList.toggle('collapsed'); DOMElements.toggleHistoryBtn.textContent = DOMElements.historyGrid.classList.contains('collapsed') ? '▼' : '▲'; });
+                DOMElements.playerInventoryContainer.addEventListener('click', () => { isPlayerInventoryRevealed = !isPlayerInventoryRevealed; DOMElements.playerInventoryContainer.classList.toggle('revealed', isPlayerInventoryRevealed); });
+                DOMElements.dealerInventoryContainer.addEventListener('click', () => { if (isXrayOn) { isDealerInventoryRevealed = !isDealerInventoryRevealed; DOMElements.dealerInventoryContainer.classList.toggle('revealed', isDealerInventoryRevealed); } });
+                DOMElements.consoleToggleBtn.addEventListener('click', toggleConsole);
+                DOMElements.consoleCloseBtn.addEventListener('click', toggleConsole);
+                DOMElements.consoleInput.addEventListener('keydown', handleConsoleInput);
+                DOMElements.consoleInput.addEventListener('keyup', handleConsoleInput);
+                DOMElements.commandSuggestions.addEventListener('click', handleSuggestionClick);
+            }
+            
+            function updateUIBasedOnState() {
+                DOMElements.gameScreen.classList.toggle('xray-on', isXrayOn);
+                updateAllBalanceDisplays();
+                maxDealerResourceCards = dealerBalance < 0 ? 7 : 6;
+            }
+            
+            async function startNewRound() {
+                if (gameState === 'SKIPPING' || autoBetState.isActive) return;
+                if (playerSnatchBonusDuration > 0) playerSnatchBonusDuration--;
+                if (dealerFiftyPercentLossBonusDuration > 0) dealerFiftyPercentLossBonusDuration--;
+                
+                if (!isSoundOn) { try { Tone.start().then(() => { isSoundOn = true; initAudio(); }); } catch (e) { console.error("Audio context failed to start.", e); } }
+                if (deck.length < 20) await reshuffleDeck();
+                
+                resetForNewRound();
+
+                if(dealerSwapPenaltyNextRound > 0) { dealerSwapCount = dealerSwapPenaltyNextRound; showInfoPopup(`Nhà cái -${dealerSwapPenaltyNextRound} lượt tráo ván này`, DOMElements.topDealerBalance, false); dealerSwapPenaltyNextRound = 0; }
+                
+                updateUIBasedOnState();
+
+                if(dealerTempSwapTurnCarryover > 0) dealerTempSwapTurnCarryover = 0;
+                if(bonusSwapCarriedOver) { if (playerBonusSwapTurns < 1) playerBonusSwapTurns = 1; bonusSwapCarriedOver = false; }
+
+                updateSwapTurnUI();
+                await setupSpecialPayouts();
+                startPlayerRoundLogic();
+            }
+            
+            function resetForNewRound() {
+                clearInterval(timerInterval);
+                dealerAceActivationsThisRound = 0;
+                dealerSwapCount = 0; playerSwapCount = 0; dealerHintBonus = 0; wasDealerSwapThisRound = false;
+                 if(playerBonusSwapTurns > 0) { bonusSwapCarriedOver = true; }
+                playerBonusSwapTurns = 0;
+                isPlayerInventoryRevealed = false; DOMElements.playerInventoryContainer.classList.remove('revealed');
+                isDealerInventoryRevealed = false; DOMElements.dealerInventoryContainer.classList.remove('revealed');
+
+                DOMElements.timerContainer.classList.remove('low-time');
+                DOMElements.timerProgress.style.strokeDashoffset = '0'; DOMElements.timerText.textContent = '';
+                DOMElements.playerScoreContainer.style.opacity = 0; DOMElements.bankerScoreContainer.style.opacity = 0;
+                DOMElements.betAreas.forEach(b => b.classList.remove('disabled'));
+
+                DOMElements.playerCardsInitContainer.innerHTML = ''; DOMElements.bankerCardsInitContainer.innerHTML = '';
+                DOMElements.playerThirdCardSpot.innerHTML = ''; DOMElements.bankerThirdCardSpot.innerHTML = '';
+                
+                DOMElements.betAreas.forEach(a => { 
+                    a.classList.remove('win-animation', 'losing-bet', 'special-payout-glow', 'glowing', 'win-flash-glow'); 
+                    a.querySelector('.bet-amount').textContent = ''; 
+                    const p = a.querySelector('.payout-popup'); if(p) p.remove(); 
+                });
+                $('#player-pair-bet .text-xs.text-gray-200').textContent = `1:${CONFIG.PAYOUTS.playerPair}`;
+                $('#banker-pair-bet .text-xs.text-gray-200').textContent = `1:${CONFIG.PAYOUTS.bankerPair}`;
+                DOMElements.introTextContainer.innerHTML = '';
+                pendingBets = {}; confirmedBets = {};
+            }
+
+            async function reshuffleDeck() {
+                showMessage("Đang xào bài mới...", 2000);
+                await delay(2000);
+                createAndShuffleDeck(CONFIG.NUM_DECKS);
+            }
+            
+            async function setupSpecialPayouts() {
+                const specialPayouts = [12, 13, 14, 15]; let hadSpecial = false;
+                currentPairPayouts.playerPair = CONFIG.PAYOUTS.playerPair; currentPairPayouts.bankerPair = CONFIG.PAYOUTS.bankerPair;
+                const playerPairBetEl = $('#player-pair-bet'); const bankerPairBetEl = $('#banker-pair-bet');
+                if (Math.random() < 0.10) { const newPayout = specialPayouts[Math.floor(Math.random() * specialPayouts.length)]; currentPairPayouts.playerPair = newPayout; playerPairBetEl.querySelector('.text-xs.text-gray-200').textContent = `1:${newPayout}`; playerPairBetEl.classList.add('special-payout-glow', 'glowing'); showIntroText(`x${newPayout}`, playerPairBetEl); hadSpecial = true; }
+                if (Math.random() < 0.10) { if (hadSpecial) await delay(400); const newPayout = specialPayouts[Math.floor(Math.random() * specialPayouts.length)]; currentPairPayouts.bankerPair = newPayout; bankerPairBetEl.querySelector('.text-xs.text-gray-200').textContent = `1:${newPayout}`; bankerPairBetEl.classList.add('special-payout-glow', 'glowing'); showIntroText(`x${newPayout}`, bankerPairBetEl); }
+            }
+            
+            function showIntroText(text, targetElement) {
+                const textEl = document.createElement('div');
+                textEl.className = 'payout-intro-text'; textEl.textContent = text;
+                const targetRect = targetElement.getBoundingClientRect(); const wrapperRect = DOMElements.gameAreaWrapper.getBoundingClientRect();
+                textEl.style.top = `${targetRect.top - wrapperRect.top}px`; textEl.style.left = `${targetRect.left - wrapperRect.left}px`;
+                textEl.style.width = `${targetRect.width}px`; textEl.style.height = `${targetRect.height}px`;
+                DOMElements.introTextContainer.appendChild(textEl);
+                setTimeout(() => textEl.remove(), 1950 / gameSpeed);
+            }
+
+            function startPlayerRoundLogic() { 
+                gameState = 'STARTING'; 
+                const dealResult = predetermineDeal();
+                if (!dealResult) { console.error("Deal result is undefined."); reshuffleDeck(); return; }
+                placeCardsFaceDown(dealResult.playerCards, dealResult.bankerCards); 
+                gameState = 'BETTING'; 
+                if(!autoBetState.isActive) {
+                    showMessage('Vui lòng đặt cược', 2500); 
+                    startBettingTimer(CONFIG.PLAYER_BET_TIME, handlePlayerTimeout); 
+                }
+                updateUIBasedOnState();
+            }
+
+            function handlePlayerTimeout() { 
+                if (gameState === 'REVEALING') return;
+                gameState = 'REVEALING'; 
+                confirmedBets = { ...pendingBets }; 
+                revealAllCards(finalPlayerCards, finalBankerCards); 
+                updateUIBasedOnState(); 
+            }
+            
+            function initAudio() { 
+                sounds.chip = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.005, decay: 0.1, sustain: 0.05, release: 0.1 } }).toDestination(); 
+                sounds.flip = new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0 } }).toDestination(); 
+                sounds.win = new Tone.PolySynth(Tone.Synth, { oscillator: { type: 'fmtriangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 } }).toDestination(); 
+                sounds.lose = new Tone.MonoSynth({ oscillator: { type: 'fmsawtooth' }, envelope: { attack: 0.01, decay: 0.5, sustain: 0.1, release: 0.5 } }).toDestination(); 
+                sounds.click = new Tone.MembraneSynth({ pitchDecay: 0.01, octaves: 10, oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.2, sustain: 0.01, release: 0.1 } }).toDestination(); 
+                sounds.tick = new Tone.Synth({ oscillator: {type: 'triangle'}, frequency: 880, envelope: { attack: 0.01, decay: 0.05, sustain: 0, release: 0.1 } }).toDestination();
+                sounds.swoosh = new Tone.NoiseSynth({noise: { type: 'pink' }, envelope: { attack: 0.01, decay: 0.15, sustain: 0.05, release: 0.2 } }).toDestination();
+                sounds.penalty = new Tone.Synth({ oscillator: {type: 'sawtooth'}, envelope: { attack: 0.01, decay: 0.3, sustain: 0.1, release: 0.5 } }).toDestination();
+                sounds.achievement = new Tone.PolySynth(Tone.Synth, { oscillator: { type: 'fmsine' }, envelope: { attack: 0.01, decay: 0.4, sustain: 0.2, release: 0.4 } }).toDestination();
+                sounds.rewind = new Tone.Synth({ oscillator: { type: 'pulse', width: 0.3 }, envelope: { attack: 0.01, decay: 0.5, sustain: 0.2, release: 1 }, filter: { type: 'lowpass', frequency: 2000 }, filterEnvelope: { attack: 0.2, baseFrequency: 200, octaves: 2 } }).toDestination();
+            }
+
+            function playSound(sound) { 
+                if (!isSoundOn || !sounds[sound]) return; 
+                try { 
+                    if (sound === 'chip') sounds.chip.triggerAttackRelease('C5', '8n'); 
+                    if (sound === 'flip') sounds.flip.triggerAttackRelease('8n'); 
+                    if (sound === 'win') sounds.win.triggerAttackRelease(['C4', 'E4', 'G4', 'C5'], '8n', Tone.now()); 
+                    if (sound === 'lose') sounds.lose.triggerAttackRelease('C3', '4n'); 
+                    if (sound === 'click') sounds.click.triggerAttackRelease('C4', '8n'); 
+                    if (sound === 'tick') sounds.tick.triggerAttackRelease('G5', '16n');
+                    if (sound === 'swoosh') sounds.swoosh.triggerAttackRelease("4n");
+                    if (sound === 'penalty') sounds.penalty.triggerAttackRelease('A2', '2n');
+                    if (sound === 'achievement') sounds.achievement.triggerAttackRelease(['C5', 'G5', 'C6'], '4n', Tone.now());
+                    if (sound === 'rewind') sounds.rewind.triggerAttackRelease('C4', '1n');
+                } catch(e) { console.error("Sound error:", e); } 
+            }
+            async function revealAllCards(pCards, bCards) { 
+                if (!autoBetState.isActive) {
+                    showMessage("Hết giờ! Lật bài...", 1500); await delay(1500); 
+                }
+                toggleXrayScores(false); 
+                DOMElements.playerScoreContainer.style.opacity = 1; DOMElements.bankerScoreContainer.style.opacity = 1; 
+                const pCardEls = $$('#player-cards .card'); const bCardEls = $$('#banker-cards .card'); 
+                const revealSequence = [ 
+                    { el: pCardEls[0], hand: pCards.slice(0,1), scoreEl: DOMElements.playerScoreDisplay }, { el: bCardEls[0], hand: bCards.slice(0,1), scoreEl: DOMElements.bankerScoreDisplay }, 
+                    { el: pCardEls[1], hand: pCards.slice(0,2), scoreEl: DOMElements.playerScoreDisplay }, { el: bCardEls[1], hand: bCards.slice(0,2), scoreEl: DOMElements.bankerScoreDisplay }, 
+                    { el: pCardEls[2], hand: pCards, scoreEl: DOMElements.playerScoreDisplay }, { el: bCardEls[2], hand: bCards, scoreEl: DOMElements.bankerScoreDisplay }, 
+                ]; 
+                for (const step of revealSequence) { if (step.el) { await flipCard(step.el); step.scoreEl.textContent = calculateScore(step.hand); if (!autoBetState.isActive) await delay(500); } } 
+                await startPayoutPhase(pCards, bCards); 
+            }
+
+            async function startPayoutPhase(pCards, bCards, forcedWinner = null) { 
+                gameState = 'PAYOUT'; 
+                const playerScore = calculateScore(pCards); const bankerScore = calculateScore(bCards); 
+                const scoreDiff = Math.abs(playerScore - bankerScore);
+                let winner = forcedWinner || ((playerScore > bankerScore) ? 'player' : (bankerScore > playerScore) ? 'banker' : 'tie'); 
+                
+                const pPair = pCards.length >= 2 && pCards[0].rank === pCards[1].rank; const bPair = bCards.length >= 2 && bCards[0].rank === bCards[1].rank; 
+                const pNatural = pCards.length === 2 && (playerScore === 8 || playerScore === 9); const bNatural = bCards.length === 2 && (bankerScore === 8 || bankerScore === 9);
+
+                if (!autoBetState.isActive) showMessage(winner === 'player' ? `TAY CON THẮNG - ${playerScore}` : winner === 'banker' ? `NHÀ CÁI THẮNG - ${bankerScore}` : `HÒA - ${playerScore}`, 4000); 
+                
+                let payoutMap = {}; 
+                if (winner === 'player') { payoutMap.player = (confirmedBets.player || 0) * (1 + CONFIG.PAYOUTS.player); } 
+                if (winner === 'banker') { payoutMap.banker = (confirmedBets.banker || 0) * (1 + CONFIG.PAYOUTS.banker); } 
+                if (winner === 'tie') { payoutMap.tie = (confirmedBets.tie || 0) * (1 + CONFIG.PAYOUTS.tie); payoutMap.player = (confirmedBets.player || 0); payoutMap.banker = (confirmedBets.banker || 0); } 
+                if (pPair) { payoutMap.playerPair = (confirmedBets.playerPair || 0) * (1 + currentPairPayouts.playerPair); if (!autoBetState.isActive) $(BET_ID_MAP.playerPair).classList.add('win-flash-glow'); } 
+                if (bPair) { payoutMap.bankerPair = (confirmedBets.bankerPair || 0) * (1 + currentPairPayouts.bankerPair); if (!autoBetState.isActive) $(BET_ID_MAP.bankerPair).classList.add('win-flash-glow'); } 
+                if (winner === 'player' && confirmedBets.playerDragon) { if (pNatural) payoutMap.playerDragon = confirmedBets.playerDragon * (1 + DRAGON_PAYOUTS.natural); else if (scoreDiff >= 4) payoutMap.playerDragon = confirmedBets.playerDragon * (1 + (DRAGON_PAYOUTS[scoreDiff] || 0)); }
+                if (winner === 'banker' && confirmedBets.bankerDragon) { if (bNatural) payoutMap.bankerDragon = confirmedBets.bankerDragon * (1 + DRAGON_PAYOUTS.natural); else if (scoreDiff >= 4) payoutMap.bankerDragon = confirmedBets.bankerDragon * (1 + (DRAGON_PAYOUTS[scoreDiff] || 0)); }
+                if (winner === 'tie') { payoutMap.playerDragon = confirmedBets.playerDragon || 0; payoutMap.bankerDragon = confirmedBets.bankerDragon || 0; }
+                
+                let totalBet = 0; let totalPayout = 0;
+                for (const key in confirmedBets) { 
+                    if (confirmedBets[key] > 0) { 
+                        const betAmount = confirmedBets[key]; totalBet += betAmount;
+                        const el = $(BET_ID_MAP[key]); 
+                        const payoutAmount = payoutMap[key] || 0;
+                        const isWin = payoutAmount > betAmount || (winner === 'tie' && ['player', 'banker', 'playerDragon', 'bankerDragon'].includes(key) && payoutAmount > 0);
+                        if (!autoBetState.isActive) {
+                            const popup = document.createElement('div'); popup.className = 'payout-popup'; 
+                            if (isWin) { el.classList.add('win-animation'); popup.textContent = `+${formatCurrency(payoutAmount)}`;
+                            } else { el.classList.add('losing-bet'); popup.textContent = `-${formatCurrency(betAmount)}`; popup.classList.add('loss'); }
+                            el.appendChild(popup);
+                        }
+                        if(isWin) totalPayout += payoutAmount;
+                    } 
+                } 
+                
+                const netWinLoss = totalPayout - totalBet;
+                playerBalance += netWinLoss; dealerBalance -= netWinLoss;
+
+                if (netWinLoss < 0 && wasDealerSwapThisRound) {
+                    let jackpotChance = 0.10; if(dealerBalance < 0) jackpotChance += 0.10;
+                    if (Math.random() < jackpotChance) { const jackpot = Math.abs(netWinLoss); dealerBalance += jackpot; showMessage(`Nhà cái lật kèo x2 tiền thắng!`, 2500); showInfoPopup(`Nhà cái x2 tiền thắng!`, DOMElements.topDealerBalance, true); }
+                }
+
+                if (winner !== 'tie') { if (winner === 'player') achievementProgress.winStreak++; else achievementProgress.winStreak = 0; }
+                if (totalBet > 0) achievementProgress.totalTurnover += totalBet;
+
+                if (netWinLoss > 0 && !autoBetState.isActive) playSound('win'); else if (netWinLoss < 0 && !autoBetState.isActive) playSound('lose');
+                
+                updateUIBasedOnState(); updateHistory(winner, playerScore, bankerScore, pPair, bPair); 
+                checkAchievements({ winner, netWinLoss, scoreDiff });
+                
+                if (autoBetState.resolve) {
+                    autoBetState.resolve({ winner, netWinLoss });
+                    autoBetState.resolve = null;
+                } else {
+                    await delay(4500); 
+                    startNewRound();
+                }
+            }
+
+            function placeBet(betKey, amount, isAuto = false) { 
+                if (gameState !== 'BETTING' || amount <= 0 || amount > playerBalance) { if(!isAuto && amount > playerBalance) showMessage('Không đủ số dư!', 1500); return false; } 
+                if (achievementProgress.fallenAngel === 0) { achievementProgress.fallenAngel = 1; checkAchievements({}); }
+                playerBalance -= amount; if(!isAuto) playSound('chip'); 
+                const betAreaEl = $(BET_ID_MAP[betKey]); 
+                if(!isAuto) {
+                    betAreaEl.classList.remove('pulse'); void betAreaEl.offsetWidth; 
+                    betAreaEl.classList.add('pulse', 'glowing'); 
+                    betAreaEl.addEventListener('animationend', () => betAreaEl.classList.remove('pulse'), { once: true }); 
+                    flyChipToBetArea(betAreaEl); 
+                }
+                pendingBets[betKey] = (pendingBets[betKey] || 0) + amount; 
+                $(`${BET_ID_MAP[betKey]} .bet-amount`).textContent = formatBetAmount(pendingBets[betKey]); 
+                updateUIBasedOnState(); 
+                return true;
+            }
+            function createAndShuffleDeck(numDecks) { 
+                deck = []; const suits = ['♥', '♦', '♣', '♠']; const ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']; 
+                for (let i = 0; i < numDecks; i++) { for (const suit of suits) { for (const rank of ranks) { let value = parseInt(rank); if (['J', 'Q', 'K', '10'].includes(rank)) value = 0; if (rank === 'A') value = 1; deck.push({ rank, suit, value }); } } } 
+                for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } 
+            }
+            function predetermineDeal() { let playerCards = [], bankerCards = []; if (deck.length < 6) return null; playerCards.push(deck.pop()); bankerCards.push(deck.pop()); playerCards.push(deck.pop()); bankerCards.push(deck.pop()); let playerScore = calculateScore(playerCards), bankerScore = calculateScore(bankerCards); if (playerScore < 8 && bankerScore < 8) { const playerStands = playerScore >= 6; let playerThirdCardValue = null; if (!playerStands) { if(deck.length === 0) return { playerCards, bankerCards }; const third = deck.pop(); playerCards.push(third); playerThirdCardValue = third.value; } if (shouldBankerDraw(bankerScore, playerStands, playerThirdCardValue)) { if(deck.length === 0) return { playerCards, bankerCards }; bankerCards.push(deck.pop()); } } return { playerCards, bankerCards }; }
+            function calculateScore(hand) { if (!hand || hand.length === 0) return 0; return hand.reduce((sum, card) => sum + (card ? card.value : 0), 0) % 10; }
+            function shouldBankerDraw(bankerScore, playerStands, playerThirdCardValue) { if (playerThirdCardValue === null) playerStands = true; if (bankerScore >= 7) return false; if (bankerScore <= 2) return true; if (playerStands) { return bankerScore <= 5; } if (bankerScore === 3) return playerThirdCardValue !== 8; if (bankerScore === 4) return [2, 3, 4, 5, 6, 7].includes(playerThirdCardValue); if (bankerScore === 5) return [4, 5, 6, 7].includes(playerThirdCardValue); if (bankerScore === 6) return [6, 7].includes(playerThirdCardValue); return false; }
+            function updateHistory(winner, pScore, bScore, pPair, bPair) { const bead = document.createElement('div'); const winnerInitial = winner.charAt(0).toUpperCase(); bead.className = `history-bead bead-${winnerInitial}`; if(pPair) { const dot = document.createElement('div'); dot.className = 'bead-pair-dot bead-pp'; bead.appendChild(dot); } if(bPair) { const dot = document.createElement('div'); dot.className = 'bead-pair-dot bead-bp'; bead.appendChild(dot); } DOMElements.historyGrid.appendChild(bead); DOMElements.historyGrid.scrollTop = DOMElements.historyGrid.scrollHeight; }
+            function getTotalPendingBet(){ return Object.values(pendingBets).reduce((s, v) => s + v, 0); }
+            function showMessage(text, duration=0){ DOMElements.message.textContent = text; DOMElements.messageBox.classList.add('visible'); if(duration>0){ setTimeout(() => DOMElements.messageBox.classList.remove('visible'), (duration - 400) / gameSpeed); } }
+            function toggleXrayScores(show) { if (show && gameState === 'BETTING') { DOMElements.playerScoreContainer.classList.add('xray-visible'); DOMElements.bankerScoreContainer.classList.add('xray-visible'); DOMElements.playerScoreDisplay.textContent = calculateScore(finalPlayerCards); DOMElements.bankerScoreDisplay.textContent = calculateScore(finalBankerCards); } else { DOMElements.playerScoreContainer.classList.remove('xray-visible'); DOMElements.bankerScoreContainer.classList.remove('xray-visible'); if(gameState !== 'REVEALING' && gameState !== 'PAYOUT') { DOMElements.playerScoreDisplay.textContent = 0; DOMElements.bankerScoreDisplay.textContent = 0; } } }
+            function flyChipToBetArea(betAreaEl) { const chipEl = $('.chip.selected'); if (!chipEl) return; const startRect = chipEl.getBoundingClientRect(); const endRect = betAreaEl.getBoundingClientRect(); const flyingChip = document.createElement('div'); flyingChip.className = 'flying-chip'; const chipStyle = window.getComputedStyle(chipEl); flyingChip.style.cssText = `width: ${startRect.width}px; height: ${startRect.height}px; background: ${chipStyle.backgroundColor}; left: ${startRect.left}px; top: ${startRect.top}px; border-radius: 50%;`; document.body.appendChild(flyingChip); requestAnimationFrame(() => { const endX = endRect.left + (endRect.width / 2) - (startRect.width / 2); const endY = endRect.top + (endRect.height / 2) - (startRect.height / 2); flyingChip.style.transform = `translate(${endX - startRect.left}px, ${endY - startRect.top}px) scale(0.5)`; flyingChip.style.opacity = '0'; }); setTimeout(() => flyingChip.remove(), 500 / gameSpeed); }
+            function formatCurrency(v) { const num = BigInt(Math.round(v)); const numStr = num.toString(); if (numStr.length > 10) { const formatted = num.toLocaleString('vi-VN'); return formatted.substring(0, 13).replace(/,$/, '') + '...đ'; } return num.toLocaleString('vi-VN') + 'đ'; }
+            function formatBetAmount(v) { if (v >= 10000000) return (v/1000000).toFixed(0) + 'M'; if (v >= 1000000) return (v/1000000).toFixed(1).replace(/\.0$/, '') + 'M'; if (v >= 1000) return (v/1000).toFixed(0) + 'K'; return v; }
+            function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms / gameSpeed)); }
+            async function flipCard(cardEl) { if(!autoBetState.isActive) playSound('flip'); cardEl.classList.add('flipped'); }
+            function selectChip(chipEl) { DOMElements.chips.forEach(c => c.classList.remove('selected')); chipEl.classList.add('selected'); if(chipEl.dataset.value) { selectedChipValue = parseInt(chipEl.dataset.value); } }
+            
+            function placeCardsFaceDown(pCards, bCards) { 
+                finalPlayerCards = pCards; finalBankerCards = bCards; 
+                const pCardsInitial = pCards.slice(0, 2); const bCardsInitial = bCards.slice(0, 2);
+                dealerHintBonus = 0;
+                if (pCardsInitial.length === 2 && pCardsInitial[0].rank === pCardsInitial[1].rank) dealerHintBonus = 0.15;
+                if (bCardsInitial.length === 2 && bCardsInitial[0].rank === bCardsInitial[1].rank) dealerHintBonus = 0.15;
+                if (calculateScore(pCardsInitial) === calculateScore(bCardsInitial)) dealerHintBonus = 0.15;
+                const dealCard = (cardData, hand, index) => {
+                    if (!cardData) return null; const cardEl = createCardElement(cardData);
+                    cardEl.dataset.hand = hand; cardEl.dataset.index = index;
+                    const container = (hand === 'player' ? DOMElements.playerCardsInitContainer : DOMElements.bankerCardsInitContainer);
+                    const thirdSpot = (hand === 'player' ? DOMElements.playerThirdCardSpot : DOMElements.bankerThirdCardSpot);
+                    if (index < 2) container.appendChild(cardEl); else thirdSpot.appendChild(cardEl); return cardEl;
+                };
+                const allCards = [
+                    {card: pCards[0], hand: 'player', index: 0}, {card: bCards[0], hand: 'banker', index: 0},
+                    {card: pCards[1], hand: 'player', index: 1}, {card: bCards[1], hand: 'banker', index: 1},
+                    {card: pCards[2], hand: 'player', index: 2}, {card: bCards[2], hand: 'banker', index: 2},
+                ];
+                allCards.forEach((item, animIndex) => { 
+                    const cardEl = dealCard(item.card, item.hand, item.index);
+                    if (cardEl && !autoBetState.isActive) { cardEl.classList.add('deal-in'); cardEl.style.animationDelay = `${(animIndex * 120) / gameSpeed}ms`; cardEl.addEventListener('animationend', () => { cardEl.classList.remove('deal-in'); cardEl.style.animationDelay = ''; }, { once: true }); } 
+                }); 
+                toggleXrayScores(isXrayOn); 
+            }
+
+            function createCardElement(card) {
+                const cardEl = document.createElement('div');
+                cardEl.className = 'card';
+                if (!card) return cardEl;
+                if (card.isJoker) cardEl.classList.add('joker-card');
+                const suitColor = ['♥', '♦'].includes(card.suit) ? 'text-red-500' : 'text-gray-800';
+                cardEl.innerHTML = `<div class="card-inner"><div class="card-back"></div><div class="card-front"><div class="card-rank ${suitColor}">${card.rank}</div><div class="card-suit ${suitColor}">${card.suit}</div></div></div>`;
+                return cardEl;
+            }
+
+            function startBettingTimer(duration, onTimeout) { 
+                let timeLeft = duration; DOMElements.timerText.textContent = duration; 
+                const circumference = DOMElements.timerProgress.r.baseVal.value * 2 * Math.PI; DOMElements.timerProgress.style.strokeDasharray = `${circumference} ${circumference}`; 
+                const intervalFn = () => { (async () => {
+                    timeLeft = Math.max(0, timeLeft - 1); const displayedTime = Math.ceil(timeLeft);
+                    if (displayedTime <= 5 && !DOMElements.betAreas[0].classList.contains('disabled')) { DOMElements.betAreas.forEach(b => b.classList.add('disabled')); showMessage("Hết giờ đặt cược", 1000); }
+                    if(displayedTime <= 5) { DOMElements.timerContainer.classList.add('low-time'); playSound('tick'); }
+                    if (dealerBalance < 0 && [30, 20, 10].includes(displayedTime) && dealerAceActivationsThisRound < 2) {
+                        if (Math.random() < 0.10) { dealerSwapPenaltyNextRound = 2; showMessage("Bắt quả tang Át Chủ Bài! Nhà cái -2 lượt tráo ván sau!", 3000); showInfoPopup(`-2 Lượt Tráo (Ván sau)`, DOMElements.topDealerBalance, false); playSound('penalty'); dealerAceActivationsThisRound = 2;
+                        } else if (Math.random() < 0.15) {
+                            dealerAceActivationsThisRound++; const rewindTime = Math.floor(Math.random() * 3) + 5; timeLeft += rewindTime;
+                            showMessage(`Át Chủ Bài! Thời gian +${rewindTime}s!`, 3000); playSound('rewind');
+                            let swapInfo = findBestDealerSwapFromInventory();
+                            if (swapInfo) { showMessage("Nhà cái thực hiện tráo bài...", 2000); await executeDealerSwap(swapInfo); }
+                        }
+                    }
+                    let maxDealerSwaps = dealerBalance < 0 ? 4 : 3;
+                    if (dealerSwapCount < maxDealerSwaps && getTotalPendingBet() > 0) { if ([34, 27, 18, 6].includes(displayedTime)) { await triggerCheatingSequence(); } }
+                    if ((playerSwapCount < 3 || playerBonusSwapTurns > 0) && playerResourceCards.length > 0) { if ([30, 20, 10, 2].includes(displayedTime)) { await triggerAutoPlayerSwap(); } }
+                    
+                    updateSwapRateUI(); DOMElements.timerText.textContent = Math.ceil(timeLeft); 
+                    const offset = circumference - (timeLeft / duration) * circumference; DOMElements.timerProgress.style.strokeDashoffset = offset; 
+                    if (timeLeft <= 0) { clearInterval(timerInterval); onTimeout(); } 
+                })(); };
+                timerInterval = setInterval(intervalFn, 1000 / gameSpeed);
+                timerInterval.timeLeft = timeLeft;
+            }
+            
+            async function triggerCheatingSequence() {
+                let catchChance = dealerBalance < 0 ? 0 : 0.05;
+                if (Math.random() < catchChance) {
+                    const penalty = dealerBalance * 0.10; dealerBalance -= penalty; playerBalance += penalty;
+                    showMessage(`Bắt quả tang! Nhà cái bị phạt ${formatCurrency(penalty)}`, 3000); playSound('penalty'); updateAllBalanceDisplays();
+                    achievementProgress.caughtRedHanded++; checkAchievements({});
+                    dealerSwapCount = Math.min(dealerSwapCount + 2, dealerBalance < 0 ? 4 : 3);
+                    dealerTempSwapTurnCarryover = 1; showInfoPopup(`Nhà cái -2 Lượt Tráo`, DOMElements.topDealerBalance, false); showInfoPopup(`Bạn +1 Lượt Tráo (Ván sau)`, DOMElements.bottomPlayerBalance, true);
+                    updateSwapTurnUI(); return;
+                }
+                let maxDealerSwaps = dealerBalance < 0 ? 4 : 3; if (dealerSwapCount >= maxDealerSwaps) return;
+                let {base, bonus} = getDealerSwapChances();
+                if (Math.random() > base + bonus) return;
+                let swapInfo = findBestDealerSwapFromInventory();
+                if (swapInfo) { await executeDealerSwap(swapInfo); }
+            }
+            
+            function findBestDealerSwapFromInventory() {
+                const initialWinner = getWinner(finalPlayerCards, finalBankerCards);
+                if (initialWinner === 'banker' || dealerResourceCards.length === 0) return null;
+                const tableCards = [ ...finalPlayerCards.map((card, index) => ({ data: card, hand: 'player', index })), ...finalBankerCards.map((card, index) => ({ data: card, hand: 'banker', index })) ].filter(info => info.data);
+                const getOutcome = (pCards, bCards) => { const pScore = calculateScore(pCards); const bScore = calculateScore(bCards); return (bScore > pScore) ? 2 : (bScore === pScore ? 1 : 0); };
+                let bestOutcome = getOutcome(finalPlayerCards, finalBankerCards);
+                let bestSwap = null;
+                for (const [resourceIndex, resourceCard] of dealerResourceCards.entries()) {
+                    for (const tableCard of tableCards) {
+                        const tempPHand = [...finalPlayerCards]; const tempBHand = [...finalBankerCards];
+                        if (tableCard.hand === 'player') tempPHand[tableCard.index] = resourceCard; else tempBHand[tableCard.index] = resourceCard;
+                        const newOutcome = getOutcome(tempPHand, tempBHand);
+                        if (newOutcome > bestOutcome) { bestOutcome = newOutcome; bestSwap = { resource: { data: resourceCard, index: resourceIndex }, target: tableCard }; }
+                    }
+                }
+                return bestSwap;
+            }
+
+            async function executeDealerSwap(swapInfo) {
+                dealerSwapCount++; wasDealerSwapThisRound = true; updateSwapTurnUI(); showMessage("Nhà cái tráo bài...", 2000); playSound('swoosh');
+                
+                const { resource, target } = swapInfo;
+                const resourceElement = DOMElements.dealerResourceCards.children[resource.index];
+                const targetElement = findCardElement(target.hand, target.index);
+                if (!resourceElement || !targetElement) return;
+
+                const cardToInventory = target.data; const cardToTable = resource.data;
+                dealerResourceCards.splice(resource.index, 1, cardToInventory);
+                if (target.hand === 'player') finalPlayerCards[target.index] = cardToTable;
+                else finalBankerCards[target.index] = cardToTable;
+                
+                await animateSwap(resourceElement, targetElement, cardToTable);
+                updateDealerResourceView();
+
+                let carelessChance = overrideDealerCarelessRate !== null ? overrideDealerCarelessRate / 100 : 0.10;
+                if (dealerBalance < 0) carelessChance += 0.10;
+                if (Math.random() < carelessChance) { await handleCarelessSwap(targetElement); }
+                
+                toggleXrayScores(isXrayOn);
+            }
+
+            function getWinner(pCards, bCards) { const pScore = calculateScore(pCards); const bScore = calculateScore(bCards); return (pScore > bScore) ? 'player' : (bScore > pScore) ? 'banker' : 'tie'; }
+
+            async function triggerJokerEffect() {
+                showMessage("JOKER: Phá Vỡ Kích Hoạt!", 3000); playSound('achievement'); 
+                let amountToSplit, oldPlayerBalance = playerBalance, oldDealerBalance = dealerBalance;
+                if (playerBalance < 0 || dealerBalance < 0) {
+                    amountToSplit = Math.max(playerBalance, dealerBalance); const halfAmount = Math.floor(amountToSplit / 2);
+                    if (playerBalance > dealerBalance) { playerBalance = halfAmount; dealerBalance = oldDealerBalance + (amountToSplit - halfAmount); } 
+                    else { dealerBalance = halfAmount; playerBalance = oldPlayerBalance + (amountToSplit - halfAmount); }
+                } else { amountToSplit = playerBalance + dealerBalance; const halfAmount = Math.floor(amountToSplit / 2); playerBalance = halfAmount; dealerBalance = amountToSplit - halfAmount; }
+                updateAllBalanceDisplays(); showInfoPopup(`JOKER! Số dư được chia lại!`, DOMElements.bottomPlayerBalance, true); await delay(3000);
+            }
+
+            async function handleCarelessSwap(targetCardElement) {
+                if (deck.length === 0) return;
+                const extraCardData = deck.pop();
+                let finalExtraCard = extraCardData;
+                if (Math.random() < 0.10) { finalExtraCard = { rank: 'Joker', suit: '🃏', value: 0, isJoker: true }; }
+                
+                const extraCardEl = createCardElement(finalExtraCard);
+                const targetRect = targetCardElement.getBoundingClientRect();
+                
+                extraCardEl.classList.add('extra-card-on-table');
+                extraCardEl.style.left = `${targetRect.left}px`;
+                extraCardEl.style.top = `${targetRect.top}px`;
+                extraCardEl.style.width = `${targetRect.width}px`;
+                extraCardEl.style.height = `${targetRect.height}px`;
+                if(targetCardElement.parentElement.classList.contains('third-card-spot')) {
+                    extraCardEl.style.transform = 'rotate(90deg)';
+                }
+                document.body.appendChild(extraCardEl);
+
+                await delay(100);
+                extraCardEl.style.transition = 'transform 0.5s ease-out';
+                let baseTransform = extraCardEl.style.transform;
+                extraCardEl.style.transform = `${baseTransform} translate(3px, -3px)`;
+                
+                await delay(3000);
+
+                const canPlayerSnatch = playerResourceCards.length < 6;
+                let snatchChance = overridePlayerSnatchRate !== null ? overridePlayerSnatchRate / 100 : 0.15;
+                if (playerSnatchBonusDuration > 0) snatchChance += 0.15;
+                
+                let dealerReclaimChance = overrideDealerSnatchRate !== null ? overrideDealerSnatchRate / 100 : 0.20;
+                if(dealerBalance < 0) dealerReclaimChance += 0.05;
+
+                if (canPlayerSnatch && Math.random() < snatchChance) {
+                    if (playerSnatchBonusDuration > 0) playerSnatchBonusDuration = 0; 
+                    achievementProgress.heist++;
+                    if (finalExtraCard.isJoker) {
+                        await triggerJokerEffect();
+                        extraCardEl.style.transition = 'all 0.8s ease-in';
+                        animateElementToRect(extraCardEl, { top: -100, left: window.innerWidth/2, width: 0, height: 0 }, 0.5, 0);
+                        await delay(900); extraCardEl.remove();
+                    } else {
+                        showMessage("Bạn giật được một lá bài!", 1500); showInfoPopup("+1 Lượt Tráo (Giật Bài)", DOMElements.bottomPlayerBalance, true);
+                        playerResourceCards.push(finalExtraCard); if(playerSwapCount > 0) playerSwapCount--; updateSwapTurnUI();
+                        const targetRect = DOMElements.playerInventoryContainer.getBoundingClientRect();
+                        const startRect = extraCardEl.getBoundingClientRect();
+                        extraCardEl.style.setProperty('--tx', `${targetRect.left - startRect.left}px`);
+                        extraCardEl.style.setProperty('--ty', `${targetRect.top - startRect.top}px`);
+                        extraCardEl.style.animation = `player-snatch 0.8s cubic-bezier(0.4, 0, 0.6, 1) forwards`;
+                        await delay(900); extraCardEl.remove(); updatePlayerResourceView();
+                    }
+                } else {
+                    if (!canPlayerSnatch) {
+                        if (Math.random() < 0.05) {
+                            const penalty = playerBalance * 0.10; playerBalance -= penalty; dealerBalance += penalty; playerResourceCards = [];
+                            showMessage(`Bị phát hiện! Mất hết bài & bị phạt ${formatCurrency(penalty)}`, 3000); playSound('penalty');
+                            updatePlayerResourceView(); updateAllBalanceDisplays();
+                        } else { showMessage("Túi đồ đã đầy!", 1500); }
+                    } else if (Math.random() < dealerReclaimChance) { showMessage("Nhà cái đã phát hiện!", 1500); }
+                    playSound('swoosh'); 
+                    extraCardEl.style.animation = `dealer-reclaim 1s ease-in forwards`;
+                    await delay(1100); extraCardEl.remove();
+                }
+            }
+            
+            async function animateSwap(sourceElement, targetElement, newCardData) {
+                const sourceRect = sourceElement.getBoundingClientRect(); const targetRect = targetElement.getBoundingClientRect();
+                const flyingToTable = createFlyingCard(sourceElement, true);
+                const flyingToInventory = createFlyingCard(targetElement, true);
+                if (isXrayOn) { flyingToInventory.classList.add('xray-on'); flyingToTable.classList.add('xray-on'); }
+                animateElementToRect(flyingToTable, targetRect, 1, 1);
+                animateElementToRect(flyingToInventory, sourceRect, 0.7, 0);
+                targetElement.style.opacity = '0'; sourceElement.style.opacity = '0';
+                await delay(900);
+                flyingToTable.remove(); flyingToInventory.remove();
+                const newCardEl = createCardElement(newCardData);
+                newCardEl.dataset.hand = targetElement.dataset.hand; newCardEl.dataset.index = targetElement.dataset.index;
+                targetElement.replaceWith(newCardEl);
+                newCardEl.classList.add('swapped-in-glow');
+                const isThird = (newCardEl.parentElement.classList.contains('third-card-spot'));
+                applyCardTilt(newCardEl, isThird);
+                sourceElement.style.opacity = '1';
+            }
+
+
+            function applyCardTilt(cardEl, isThirdCard) {
+                const randomX = (Math.random() - 0.5) * 8; const randomY = (Math.random() - 0.5) * 8; 
+                let transformStyle = `translateX(${randomX}px) translateY(${randomY}px)`;
+                if (isThirdCard) { transformStyle += ' rotate(90deg)'; } cardEl.style.transform = transformStyle;
+            }
+            
+            function updatePlayerResourceView() { DOMElements.playerResourceCards.innerHTML = ''; playerResourceCards.forEach((card) => { const cardEl = createCardElement(card); cardEl.classList.add('resource-card'); DOMElements.playerResourceCards.appendChild(cardEl); }); }
+            function updateDealerResourceView() { DOMElements.dealerResourceCards.innerHTML = ''; dealerResourceCards.forEach((card) => { const cardEl = createCardElement(card); cardEl.classList.add('resource-card'); DOMElements.dealerResourceCards.appendChild(cardEl); }); }
+            
+            async function triggerAutoPlayerSwap() {
+                const maxPlayerSwaps = 3;
+                if ((playerSwapCount >= maxPlayerSwaps && playerBonusSwapTurns === 0) || playerResourceCards.length === 0) return;
+                let bestSwap = findBestPlayerSwap();
+                if (bestSwap) { showMessage("Bạn tự động tráo bài!", 2000); await executePlayerSwap(bestSwap.resource, bestSwap.target); }
+            }
+
+            function findBestPlayerSwap() {
+                const tableCards = [ ...finalPlayerCards.map((card, index) => ({ data: card, hand: 'player', index })), ...finalBankerCards.map((card, index) => ({ data: card, hand: 'banker', index })) ].filter(info => info.data);
+                const getOutcome = (pCards, bCards) => {
+                    const pScore = calculateScore(pCards); const bScore = calculateScore(bCards);
+                    const totalPlayerBet = pendingBets.player || 0; const totalBankerBet = pendingBets.banker || 0;
+                    if (totalPlayerBet > totalBankerBet) return pScore > bScore ? 2 : (pScore === bScore ? 1 : 0);
+                    if (totalBankerBet > totalPlayerBet) return bScore > pScore ? 2 : (pScore === bScore ? 1 : 0);
+                    if (pScore > bScore && totalPlayerBet > 0) return 2; if (bScore > pScore && totalBankerBet > 0) return 2;
+                    return 0;
+                };
+                let bestOutcome = getOutcome(finalPlayerCards, finalBankerCards); if (bestOutcome === 2) return null;
+                let bestSwap = null;
+                for (const [resourceIndex, resourceCard] of playerResourceCards.entries()) {
+                    for (const tableCard of tableCards) {
+                        const tempPHand = [...finalPlayerCards]; const tempBHand = [...finalBankerCards];
+                        if (tableCard.hand === 'player') tempPHand[tableCard.index] = resourceCard; else tempBHand[tableCard.index] = resourceCard;
+                        const newOutcome = getOutcome(tempPHand, tempBHand);
+                        if (newOutcome > bestOutcome) { bestOutcome = newOutcome; bestSwap = { resource: { data: resourceCard, index: resourceIndex }, target: tableCard }; }
+                    }
+                }
+                return bestSwap;
+            }
+            
+            function findCardElement(hand, index) { return $(`#game-screen .card[data-hand="${hand}"][data-index="${index}"]`); }
+            async function executePlayerSwap(resource, target) {
+                if (playerBonusSwapTurns > 0) { playerBonusSwapTurns--; } else { playerSwapCount++; } updateSwapTurnUI();
+                const resourceElement = DOMElements.playerResourceCards.children[resource.index]; const targetElement = findCardElement(target.hand, target.index);
+                if (!resourceElement || !targetElement) return;
+                const cardToInventory = target.data; const cardToTable = resource.data;
+                playerResourceCards.splice(resource.index, 1, cardToInventory);
+                if (target.hand === 'player') finalPlayerCards[target.index] = cardToTable; else finalBankerCards[target.index] = cardToTable;
+                await animateSwap(resourceElement, targetElement, cardToTable);
+                updatePlayerResourceView();
+                playSound('swoosh'); toggleXrayScores(isXrayOn);
+            }
+
+            function createFlyingCard(sourceElement, isRevealed = false) {
+                const rect = sourceElement.getBoundingClientRect(); const flyingCard = sourceElement.cloneNode(true);
+                flyingCard.className = sourceElement.className.replace(/deal-in|deal-in-rotated/g, '') + ' flying-card';
+                if (isRevealed) { flyingCard.classList.add('flipped'); }
+                flyingCard.style.left = `${rect.left}px`; flyingCard.style.top = `${rect.top}px`;
+                flyingCard.style.width = `${rect.width}px`; flyingCard.style.height = `${rect.height}px`;
+                flyingCard.style.margin = '0'; flyingCard.style.animation = 'none'; flyingCard.style.transform = '';
+                document.body.appendChild(flyingCard); return flyingCard;
+            }
+
+            function animateElementToRect(element, targetRect, targetScale = 0.7, targetOpacity = 0) {
+                 requestAnimationFrame(() => {
+                    const targetX = targetRect.left + (targetRect.width * (1 - targetScale) / 2); const targetY = targetRect.top + (targetRect.height * (1 - targetScale) / 2);
+                    element.style.left = `${targetX}px`; element.style.top = `${targetY}px`;
+                    element.style.transform = `scale(${targetScale})`; element.style.opacity = targetOpacity;
+                });
+            }
+
+            function updateSwapTurnUI() {
+                const maxPlayerSwaps = 3; let maxDealerSwaps = dealerBalance < 0 ? 4 : 3;
+                DOMElements.playerSwapDisplay.innerHTML = '';
+                for(let i=0; i < maxPlayerSwaps; i++) {
+                    const turnEl = document.createElement('span'); turnEl.className = 'swap-turn';
+                    if (i < maxPlayerSwaps - playerSwapCount) { turnEl.textContent = '▰'; turnEl.classList.add('available'); } 
+                    else { turnEl.textContent = '▱'; turnEl.classList.add('used'); }
+                    DOMElements.playerSwapDisplay.appendChild(turnEl);
+                }
+                for(let i=0; i < playerBonusSwapTurns; i++) { const bonusEl = document.createElement('span'); bonusEl.className = 'swap-turn bonus'; bonusEl.textContent = '▰'; DOMElements.playerSwapDisplay.appendChild(bonusEl); }
+                DOMElements.dealerSwapDisplay.innerHTML = '';
+                 for(let i=0; i < maxDealerSwaps; i++) {
+                    const turnEl = document.createElement('span'); turnEl.className = 'swap-turn';
+                    if (i < maxDealerSwaps - dealerSwapCount) { turnEl.textContent = '▰'; turnEl.classList.add('available'); } 
+                    else { turnEl.textContent = '▱'; turnEl.classList.add('used'); }
+                    DOMElements.dealerSwapDisplay.appendChild(turnEl);
+                }
+            }
+            
+            function getDealerSwapChances() {
+                let base = overrideDealerBaseSwapRate !== null ? overrideDealerBaseSwapRate / 100 : 0.60;
+                let bonus = 0; if(dealerHintBonus > 0) bonus += 0.15; if(dealerBalance < 0) bonus += 0.25;
+                if(dealerFiftyPercentLossBonusDuration > 0) { bonus += 0.05;
+                } else if (!dealerFiftyPercentLossBonusUsed && dealerBalance <= CONFIG.INITIAL_DEALER_BALANCE * 0.5) {
+                    dealerFiftyPercentLossBonusDuration = 2; dealerFiftyPercentLossBonusUsed = true; bonus += 0.05;
+                     showInfoPopup(`Nhà cái +5% Swap Rate (Lỗ 50% vốn)`, DOMElements.topDealerBalance, true);
+                } return { base, bonus };
+            }
+
+            function updateSwapRateUI() {
+                const { base, bonus } = getDealerSwapChances(); const total = base + bonus; let bonusText = '';
+                const oldBonus = parseFloat(DOMElements.dealerSwapRate.dataset.bonus || 0);
+                if (bonus !== oldBonus) {
+                    if (bonus > oldBonus) { bonusText = `<span class="bonus-rate bonus-plus">+${Math.round(bonus * 100)}%</span>`;
+                    } else if (bonus < oldBonus) { bonusText = `<span class="bonus-rate bonus-minus">-${Math.round(oldBonus*100)}%</span>`; setTimeout(() => { DOMElements.dealerSwapRate.dataset.bonus = bonus; updateSwapRateUI(); }, 500 / gameSpeed); }
+                } else if (bonus > 0) { bonusText = `<span class="bonus-rate text-green-400">+${Math.round(bonus * 100)}%</span>`; }
+                DOMElements.dealerSwapRate.innerHTML = `Swap Rate: ${Math.round(total*100)}% | Base: ${Math.round(base*100)}% ${bonus > 0 ? '| Bonus: ' : ''}${bonusText}`;
+                if(!bonusText.includes('bonus-minus')) { DOMElements.dealerSwapRate.dataset.bonus = bonus; }
+            }
+
+            function checkAchievements({ winner, netWinLoss, scoreDiff }) {
+                if (!achievements.fallenAngel.unlocked && achievementProgress.fallenAngel > 0) unlockAchievement('fallenAngel');
+                if (!achievements.caughtRedHanded.unlocked && achievementProgress.caughtRedHanded >= achievements.caughtRedHanded.goal) unlockAchievement('caughtRedHanded');
+                if (!achievements.unstoppable.unlocked && achievementProgress.winStreak >= achievements.unstoppable.goal) unlockAchievement('unstoppable');
+                if (!achievements.houseAlwaysWins.unlocked && achievementProgress.totalTurnover >= achievements.houseAlwaysWins.goal) unlockAchievement('houseAlwaysWins');
+                if (!achievements.absoluteVictory.unlocked && dealerBalance < 0) { unlockAchievement('absoluteVictory'); if (playerSnatchBonusDuration <= 0) { playerSnatchBonusDuration = 2; showInfoPopup(`Bạn +15% Giật Bài (2 ván)`, DOMElements.bottomPlayerBalance, true); } }
+                if (!achievements.millionaire.unlocked && playerBalance >= achievements.millionaire.goal) unlockAchievement('millionaire');
+                if (winner === 'tie' && confirmedBets.tie > 0 && !achievements.prophet.unlocked) { achievementProgress.prophet++; if(achievementProgress.prophet >= achievements.prophet.goal) unlockAchievement('prophet'); }
+                if (!achievements.heist.unlocked && achievementProgress.heist >= achievements.heist.goal) unlockAchievement('heist');
+                if (!achievements.swapMaster.unlocked && playerSwapCount >= 3 && netWinLoss > 0) unlockAchievement('swapMaster');
+                if (!achievements.dragonAwakens.unlocked && scoreDiff === 9 && ((winner === 'player' && confirmedBets.playerDragon) || (winner === 'banker' && confirmedBets.bankerDragon))) unlockAchievement('dragonAwakens');
+            }
+
+            function unlockAchievement(id) {
+                if (achievements[id].unlocked) return;
+                achievements[id].unlocked = true; showAchievementPopup(id);
+            }
+
+            function showAchievementPopup(id) {
+                playSound('achievement'); DOMElements.achievementPopupName.textContent = achievements[id].name; DOMElements.achievementPopup.classList.add('visible');
+                const claimHandler = () => {
+                    const randomCard = deck.length > 0 ? deck.pop() : { rank: '?', suit: '?', value: 0 };
+                    if (playerResourceCards.length < 6) { playerResourceCards.push(randomCard); updatePlayerResourceView(); } 
+                    else { showMessage("Túi đồ đã đầy!", 2000); }
+                    DOMElements.achievementPopup.classList.remove('visible'); DOMElements.achievementClaimBtn.removeEventListener('click', claimHandler);
+                };
+                DOMElements.achievementClaimBtn.addEventListener('click', claimHandler, { once: true });
+            }
+
+            function showInfoPopup(text, anchorElement, isBuff = true) {
+                const popup = document.createElement('div'); popup.textContent = text;
+                popup.className = `info-popup ${isBuff ? 'buff' : 'debuff'}`; document.body.appendChild(popup);
+                const anchorRect = anchorElement.getBoundingClientRect();
+                popup.style.top = `${anchorRect.bottom + 5}px`; popup.style.left = `${anchorRect.left + (anchorRect.width / 2) - (popup.offsetWidth / 2)}px`;
+                setTimeout(() => popup.remove(), 4900 / gameSpeed);
+            }
+            
+            // --- CONSOLE LOGIC ---
+            const COMMANDS = {
+                '/help': { description: 'Hiển thị tất cả lệnh.', usage: '/help' },
+                '/clear': { description: 'Dọn dẹp console.', usage: '/clear' },
+                '/home': { description: 'Trở về sảnh chính.', usage: '/home' },
+                '/aha': { description: 'Kích hoạt hiệu ứng Phá Vỡ (chia lại số dư).', usage: '/aha' },
+                '/xray': { description: 'Bật/tắt xray.', usage: '/xray vision <true|false>' },
+                '/set': { description: 'Thiết lập giá trị game.', usage: '/set <target> <value>' },
+                '/give': { description: 'Thêm lá bài vào túi đồ.', usage: '/give <p|d> <card_id> [amount]' },
+                '/clearinv': { description: 'Xóa túi đồ.', usage: '/clearinv <p|d>' },
+                '/debug': { description: 'Các lệnh gỡ lỗi game.', usage: '/debug <sub-command> <value>' },
+                '/autobet': { description: 'Bắt đầu cược tự động.', usage: '/autobet <params> | /autobet stop' }
+            };
+            let commandHistory = []; let historyIndex = -1;
+
+            function toggleConsole() { DOMElements.consoleModal.classList.toggle('hidden'); if (!DOMElements.consoleModal.classList.contains('hidden')) { DOMElements.consoleInput.focus(); logToConsole('Console v1.5.6 | Nhập /help để xem các lệnh.', 'info'); } }
+            function logToConsole(message, type = 'output') {
+                const line = document.createElement('div');
+                line.className = `console-line ${type}`;
+                let prompt = type === 'input' ? '> ' : '';
+                line.innerHTML = `<span class="prompt">${prompt}</span><span class="text">${message}</span>`;
+                DOMElements.consoleOutput.appendChild(line);
+                DOMElements.consoleOutput.scrollTop = DOMElements.consoleOutput.scrollHeight;
+            }
+            function handleSuggestionClick(e) {
+                if (e.target.classList.contains('suggestion-item')) {
+                    DOMElements.consoleInput.value = e.target.dataset.value;
+                    DOMElements.commandSuggestions.innerHTML = ''; DOMElements.consoleInput.focus();
+                }
+            }
+
+            function handleConsoleInput(e) {
+                const input = DOMElements.consoleInput.value;
+                if (e.key === 'Enter') {
+                    e.preventDefault(); if (input.trim() === '') return;
+                    logToConsole(input, 'input');
+                    commandHistory.unshift(input); historyIndex = -1;
+                    processMultiCommand(input);
+                    DOMElements.consoleInput.value = ''; DOMElements.commandSuggestions.innerHTML = '';
+                } else if (e.key === 'ArrowUp') { e.preventDefault(); if (historyIndex < commandHistory.length - 1) { historyIndex++; DOMElements.consoleInput.value = commandHistory[historyIndex]; }
+                } else if (e.key === 'ArrowDown') { e.preventDefault(); if (historyIndex > 0) { historyIndex--; DOMElements.consoleInput.value = commandHistory[historyIndex]; } else { historyIndex = -1; DOMElements.consoleInput.value = ''; }
+                } else if (e.key === 'Tab' || e.key === 'ArrowRight') {
+                     const suggestions = $$('.suggestion-item');
+                     if(suggestions.length > 0) { e.preventDefault(); DOMElements.consoleInput.value = suggestions[0].dataset.value; DOMElements.commandSuggestions.innerHTML = ''; }
+                } else if(e.type === 'keyup') { showCommandSuggestions(input); }
+            }
+            function showCommandSuggestions(input) {
+                if (input.trim() === '') { DOMElements.commandSuggestions.innerHTML = ''; return; }
+                const currentFullCmd = input.trim().split('&&').pop().trim();
+                const parts = currentFullCmd.split(' ');
+                
+                let suggestions = [];
+                if (parts.length === 1) {
+                    suggestions = Object.keys(COMMANDS).filter(cmd => cmd.startsWith(parts[0])).map(cmd => ({ text: cmd, desc: COMMANDS[cmd].description, full: cmd + ' ' }));
+                } else if (parts.length > 1) {
+                    const baseCmd = parts[0];
+                    if (baseCmd === '/xray' && 'vision'.startsWith(parts[1])) suggestions.push({ text: 'vision', desc: '<true|false>', full: `${baseCmd} vision `});
+                    if (baseCmd === '/set') { ['p_balance', 'd_balance', 'p_payout', 'b_payout', 't_payout', 'num_deck', 'd_swaprate', 'd_careless_swap', 'p_snatchrate', 'd_snatchrate'].filter(s => s.startsWith(parts[1])).forEach(s => suggestions.push({text: s, desc: '<value>', full: `${baseCmd} ${s} `})); }
+                    if (baseCmd === '/give') { ['p', 'd'].filter(s => s.startsWith(parts[1])).forEach(s => suggestions.push({text: s, desc: '<card> [amount]', full: `${baseCmd} ${s} `})); }
+                    if (baseCmd === '/clearinv') { ['p', 'd'].filter(s => s.startsWith(parts[1])).forEach(s => suggestions.push({text: s, desc: '', full: `${baseCmd} ${s} `})); }
+                    if (baseCmd === '/debug') { ['fps_meter', 'gamespeed', 'force_win', 'skip', 'timerclock'].filter(s => s.startsWith(parts[1])).forEach(s => suggestions.push({text: s, desc: '<value>', full: `${baseCmd} ${s} `})); }
+                    if (baseCmd === '/autobet') { ['amount=', 'strategy=', 'stopwin=', 'stoploss=', 'bet_on=', 'rounds='].filter(s => s.startsWith(parts[1])).forEach(s => suggestions.push({text: s, desc: '<value>', full: `${baseCmd} ${s}`})); }
+                }
+
+                if (suggestions.length > 0) {
+                    let prefix = input.substring(0, input.lastIndexOf(currentFullCmd));
+                    DOMElements.commandSuggestions.innerHTML = suggestions.map((s, i) => `<div class="suggestion-item p-1 ${i === 0 ? 'selected' : ''}" data-value="${prefix}${s.full}">${s.text} <span class="text-gray-400 text-xs">${s.desc}</span></div>`).join('');
+                } else { DOMElements.commandSuggestions.innerHTML = ''; }
+            }
+
+            function processMultiCommand(input) {
+                const commands = input.trim().split('&&').slice(0, 5);
+                for(const cmd of commands) { if (cmd.trim()) processCommand(cmd.trim()); }
+            }
+            
+            function processCommand(input) {
+                const parts = input.trim().toLowerCase().split(' ').filter(p => p !== '');
+                const cmd = parts[0]; const args = parts.slice(1); const SUIT_MAP = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
+
+                switch(cmd) {
+                    case '/help':
+                        logToConsole('--- Baccarat Showdown Help ---', 'info');
+                        const helpText = {
+                            '/help': 'Hiển thị tin nhắn này.',
+                            '/clear': 'Xóa sạch các dòng chữ trên console.',
+                            '/home': 'Trở về màn hình sảnh chính.',
+                            '/aha': 'Kích hoạt hiệu ứng Phá Vỡ, chia lại tiền cược ngay lập tức.',
+                            '/xray vision <true|false>': 'Bật hoặc tắt chế độ nhìn xuyên thấu (soi bài).',
+                            '/set <target> <value>': 'Đặt một giá trị. Targets: <ul><li><b>p_balance, d_balance</b>: số dư.</li><li><b>num_deck</b>: số bộ bài (1-8).</li><li><b>p_payout, b_payout, t_payout</b>: Tỉ lệ trả thưởng (vd: 1:2.5).</li><li><b>d_swaprate, d_careless_swap</b>: Tỷ lệ (%) tráo bài/tráo bất cẩn.</li><li><b>p_snatchrate, d_snatchrate</b>: Tỷ lệ (%) giật bài.</li></ul>',
+                            '/give <p|d> <card> [sl]': 'Thêm lá bài. <ul><li><p|d>: player|dealer.</li><li><card>: <b>rand_card</b> hoặc id (vd: <b>K_spades</b>, <b>A</b>).</li><li>[sl]: số lượng (mặc định 1).</li></ul>',
+                            '/clearinv <p|d>': 'Xóa sạch túi đồ của p hoặc d.',
+                            '/debug <cmd> <val>': 'Lệnh gỡ lỗi. <ul><li><b>fps_meter <true|false></b>: Hiện/ẩn FPS.</li><li><b>gamespeed <0.5|1|2|5></b>: Đổi tốc độ game.</li><li><b>force_win <p|b|t></b>: Buộc kết quả.</li><li><b>skip</b>: Bỏ qua ván.</li><li><b>timerclock <giây></b>: +/- thời gian.</li></ul>',
+                            '/autobet <params> | stop': 'Chạy cược tự động. Params: <ul><li><b>amount</b> (tiền cược)</li><li><b>strategy</b> (martingale, reverse, flat, random)</li><li><b>bet_on</b> (player, banker, tie)</li><li><b>stopwin, stoploss</b> (lãi/lỗ dừng)</li><li><b>rounds</b> (số vòng tối đa)</li></ul>',
+                        };
+                        for(const [usage, desc] of Object.entries(helpText)) { logToConsole(`<div class="help"><span class="usage">${usage}</span><br><span class="desc">${desc}</span></div>`); }
+                        break;
+                    case '/clear': DOMElements.consoleOutput.innerHTML = ''; break;
+                    case '/home': showLobby(); break;
+                    case '/aha': logToConsole('Kích hoạt Phá Vỡ...', 'info'); triggerJokerEffect(); break;
+                    case '/xray':
+                        if (args[0] === 'vision' && (args[1] === 'true' || args[1] === 'false')) { isXrayOn = (args[1] === 'true'); updateUIBasedOnState(); toggleXrayScores(isXrayOn); logToConsole(`X-Ray vision set to: ${isXrayOn}`, 'success');
+                        } else { logToConsole('Lỗi: Cú pháp không đúng. Dùng: /xray vision <true|false>', 'error'); }
+                        break;
+                    case '/set':
+                        const target = args[0]; const valueStr = args[1];
+                        if(!valueStr) { logToConsole('Lỗi: Thiếu giá trị.', 'error'); return; }
+                        switch(target) {
+                            case 'num_deck':
+                                const num = parseInt(valueStr, 10);
+                                if (num >= 1 && num <= 8) { CONFIG.NUM_DECKS = num; createAndShuffleDeck(CONFIG.NUM_DECKS); logToConsole(`Số bộ bài được đặt thành ${num}. Bộ bài mới gồm ${deck.length} lá.`, 'success'); } 
+                                else { logToConsole('Lỗi: Số bộ bài phải từ 1 đến 8.', 'error'); }
+                                break;
+                            case 'p_balance': case 'd_balance':
+                                const balance = parseFloat(valueStr); if (isNaN(balance)) { logToConsole('Lỗi: Giá trị không hợp lệ.', 'error'); return; }
+                                if(target === 'p_balance') playerBalance = balance; else dealerBalance = balance;
+                                updateAllBalanceDisplays(); logToConsole(`Số dư ${target} được đặt thành: ${formatCurrency(balance)}`, 'success'); break;
+                            case 'p_payout': case 'b_payout': case 't_payout':
+                                const parts = valueStr.split(':'); const payoutVal = parseFloat(parts[1]);
+                                if(parts.length !== 2 || isNaN(payoutVal)) { logToConsole('Lỗi: Định dạng payout không hợp lệ (vd: 1:2.5).', 'error'); return; }
+                                const key = target.split('_')[0]; CONFIG.PAYOUTS[key] = payoutVal;
+                                logToConsole(`Tỉ lệ trả thưởng của ${key} được đặt thành 1:${payoutVal}`, 'success'); break;
+                            case 'd_swaprate': overrideDealerBaseSwapRate = parseFloat(valueStr); logToConsole(`Tỷ lệ tráo bài cơ bản của nhà cái: ${valueStr}%`, 'success'); break;
+                            case 'd_careless_swap': overrideDealerCarelessRate = parseFloat(valueStr); logToConsole(`Tỷ lệ tráo bất cẩn của nhà cái: ${valueStr}%`, 'success'); break;
+                            case 'p_snatchrate': overridePlayerSnatchRate = parseFloat(valueStr); logToConsole(`Tỷ lệ giật bài của người chơi: ${valueStr}%`, 'success'); break;
+                            case 'd_snatchrate': overrideDealerSnatchRate = parseFloat(valueStr); logToConsole(`Tỷ lệ nhà cái giật lại bài: ${valueStr}%`, 'success'); break;
+                            default: logToConsole('Lỗi: Mục tiêu không hợp lệ.', 'error');
+                        }
+                        break;
+                    case '/give':
+                        const who = args[0]; const what = args[1]; const amount = parseInt(args[2] || 1, 10);
+                        if(isNaN(amount) || amount < 1 || amount > 6) { logToConsole('Lỗi: Số lượng không hợp lệ (1-6).', 'error'); return; }
+                        let targetInv = who === 'p' ? playerResourceCards : (who === 'd' ? dealerResourceCards : null);
+                        if (!targetInv) { logToConsole('Lỗi: Chỉ định không hợp lệ (p hoặc d).', 'error'); return; }
+                        let cardsToAdd = [];
+                        if (what === 'rand_card') { for(let i=0; i<amount; i++) { if(deck.length > 0) cardsToAdd.push(deck.pop()); }
+                        } else {
+                            const [rankStr, suitStr] = what.split('_'); const rank = rankStr.toUpperCase(); const suit = SUIT_MAP[suitStr];
+                            if(!['A','2','3','4','5','6','7','8','9','10','J','Q','K'].includes(rank) || (suitStr && !suit)) { logToConsole('Lỗi: Lá bài không hợp lệ.', 'error'); return; }
+                            for(let i=0; i<amount; i++) {
+                                let finalSuit = suit || Object.values(SUIT_MAP)[Math.floor(Math.random() * 4)];
+                                let value = parseInt(rank); if (['J', 'Q', 'K', '10'].includes(rank)) value = 0; if (rank === 'A') value = 1;
+                                cardsToAdd.push({ rank, suit: finalSuit, value });
+                            }
+                        }
+                        const maxInv = who === 'd' ? maxDealerResourceCards : 6;
+                        let addedCount = 0;
+                        while(targetInv.length < maxInv && cardsToAdd.length > 0) { targetInv.push(cardsToAdd.pop()); addedCount++; }
+                        if (who === 'p') updatePlayerResourceView(); else updateDealerResourceView();
+                        logToConsole(`Đã thêm ${addedCount} lá bài vào túi đồ của ${who === 'p' ? 'người chơi' : 'nhà cái'}.`, 'success');
+                        break;
+                    case '/clearinv':
+                        if (args[0] === 'p') { playerResourceCards = []; updatePlayerResourceView(); logToConsole('Đã xóa túi đồ người chơi.', 'success'); }
+                        else if (args[0] === 'd') { dealerResourceCards = []; updateDealerResourceView(); logToConsole('Đã xóa túi đồ nhà cái.', 'success'); }
+                        else { logToConsole('Lỗi: Chỉ định không hợp lệ (p hoặc d).', 'error'); }
+                        break;
+                    case '/debug':
+                        const subCmd = args[0]; const val = args[1];
+                        switch(subCmd) {
+                            case 'fps_meter':
+                                if(val === 'true') { fpsMeterState.visible = true; DOMElements.fpsMeter.classList.remove('hidden'); requestAnimationFrame(updateFpsMeter); }
+                                else { fpsMeterState.visible = false; DOMElements.fpsMeter.classList.add('hidden'); }
+                                logToConsole(`FPS Meter set to: ${val}`, 'success'); break;
+                            case 'gamespeed': const speed = parseFloat(val); if([0.5, 1, 2, 5].includes(speed)) { gameSpeed = speed; logToConsole(`Game speed set to: ${speed}x`, 'success'); } else { logToConsole('Lỗi: Tốc độ không hợp lệ (0.5, 1, 2, 5).', 'error'); } break;
+                            case 'force_win': if(['p', 'b', 't'].includes(val)) { const winner = val === 'p' ? 'player' : (val === 'b' ? 'banker' : 'tie'); forceWin(winner); logToConsole(`Buộc ${winner} thắng...`, 'success'); } else { logToConsole('Lỗi: Kết quả không hợp lệ (p, b, t).', 'error'); } break;
+                            case 'skip': skipRound(); logToConsole('Đang bỏ qua ván...', 'success'); break;
+                            case 'timerclock': const timeChange = parseInt(val, 10); if(!isNaN(timeChange) && timerInterval) { timerInterval.timeLeft += timeChange; logToConsole(`Đã điều chỉnh đồng hồ ${timeChange} giây.`, 'success'); } else { logToConsole('Lỗi: Thời gian không hợp lệ hoặc timer chưa chạy.', 'error'); } break;
+                            default: logToConsole('Lỗi: Lệnh debug không tồn tại.', 'error');
+                        }
+                        break;
+                    case '/autobet':
+                        handleAutoBet(args);
+                        break;
+                    default: logToConsole(`Lỗi: Lệnh không xác định '${cmd}'.`, 'error');
+                }
+            }
+
+            // --- DEBUG & UTILS ---
+            function skipRound() {
+                if (gameState === 'BETTING' || gameState === 'STARTING') {
+                    gameState = 'SKIPPING';
+                    clearInterval(timerInterval);
+                    setTimeout(() => { gameState = 'LOBBY'; startNewRound(); }, 100 / gameSpeed);
+                }
+            }
+            function forceWin(winner) {
+                if (gameState === 'BETTING') {
+                    clearInterval(timerInterval);
+                    gameState = 'REVEALING';
+                    confirmedBets = { ...pendingBets }; 
+                    startPayoutPhase(finalPlayerCards, finalBankerCards, winner);
+                }
+            }
+            function updateFpsMeter(currentTime) {
+                if (!fpsMeterState.visible) return;
+                fpsMeterState.frameCount++;
+                if (currentTime >= fpsMeterState.lastTime + 1000) {
+                    DOMElements.fpsMeter.textContent = `FPS: ${fpsMeterState.frameCount}`;
+                    fpsMeterState.frameCount = 0;
+                    fpsMeterState.lastTime = currentTime;
+                }
+                requestAnimationFrame(updateFpsMeter);
+            }
+            
+            // --- AUTO BET LOGIC ---
+            async function handleAutoBet(args) {
+                if (args[0] === 'stop') {
+                    if (autoBetState.isActive) {
+                        autoBetState.isActive = false;
+                        logToConsole('Autobet đã dừng bởi người dùng.', 'info');
+                    }
+                    return;
+                }
+                if (autoBetState.isActive) {
+                    logToConsole('Lỗi: Autobet đang chạy. Dùng /autobet stop để dừng.', 'error');
+                    return;
+                }
+                
+                const params = {
+                    amount: 10000, strategy: 'flat', bet_on: 'player',
+                    stopwin: Infinity, stoploss: -Infinity, rounds: Infinity
+                };
+                args.forEach(arg => {
+                    const [key, value] = arg.split('=');
+                    if(key && value) params[key.toLowerCase()] = isNaN(parseFloat(value)) ? value.toLowerCase() : parseFloat(value);
+                });
+                
+                autoBetState = {
+                    ...params,
+                    isActive: true,
+                    initialBalance: playerBalance,
+                    currentBet: params.amount,
+                    profit: 0,
+                    round: 1,
+                    resolve: null,
+                };
+
+                logToConsole(`Bắt đầu Autobet: Amount=${params.amount}, Strategy=${params.strategy}, BetOn=${params.bet_on}, StopWin=${params.stopwin}, StopLoss=${params.stoploss}, Rounds=${params.rounds}`, 'info');
+                runAutoBetLoop();
+            }
+
+            async function runAutoBetLoop() {
+                while(autoBetState.isActive) {
+                    if (deck.length < 20) await reshuffleDeck();
+                    resetForNewRound();
+                    
+                    const dealResult = predetermineDeal();
+                    if (!dealResult) { logToConsole('Hết bài, dừng Autobet.', 'error'); autoBetState.isActive = false; break; }
+                    placeCardsFaceDown(dealResult.playerCards, dealResult.bankerCards);
+                    gameState = 'BETTING';
+
+                    const betPlaced = placeBet(autoBetState.bet_on, autoBetState.currentBet, true);
+                    if (!betPlaced) {
+                        logToConsole(`Autobet dừng: Không đủ số dư để cược ${formatCurrency(autoBetState.currentBet)}.`, 'error');
+                        autoBetState.isActive = false;
+                        break;
+                    }
+
+                    const resultPromise = new Promise(resolve => autoBetState.resolve = resolve);
+                    handlePlayerTimeout();
+                    const { winner, netWinLoss } = await resultPromise;
+                    
+                    autoBetState.profit += netWinLoss;
+                    const resultText = netWinLoss > 0 ? 'Win' : (netWinLoss < 0 ? 'Lose' : 'Tie');
+
+                    // Calculate next bet
+                    const lastBet = autoBetState.currentBet;
+                    switch(autoBetState.strategy) {
+                        case 'martingale':
+                            autoBetState.currentBet = (resultText === 'Lose') ? lastBet * 2 : autoBetState.amount;
+                            break;
+                        case 'reverse-martingale':
+                            autoBetState.currentBet = (resultText === 'Win') ? lastBet * 2 : autoBetState.amount;
+                            break;
+                        case 'random':
+                             autoBetState.currentBet = Math.floor(Math.random() * autoBetState.amount * 2) + autoBetState.amount / 2;
+                            break;
+                        case 'flat':
+                        default:
+                            autoBetState.currentBet = autoBetState.amount;
+                            break;
+                    }
+
+                    logToConsole(`[Round ${autoBetState.round}] Bet: ${formatBetAmount(lastBet)} on ${autoBetState.bet_on} → ${resultText} (${formatCurrency(netWinLoss)}) → Next Bet: ${formatBetAmount(autoBetState.currentBet)} | P/L: ${formatCurrency(autoBetState.profit)}`);
+                    
+                    // Check stop conditions
+                    if (autoBetState.profit >= autoBetState.stopwin) {
+                        logToConsole(`Autobet dừng: Đạt mục tiêu lợi nhuận (${formatCurrency(autoBetState.profit)}).`, 'success');
+                        autoBetState.isActive = false;
+                    } else if (autoBetState.profit <= autoBetState.stoploss) {
+                         logToConsole(`Autobet dừng: Đạt giới hạn thua lỗ (${formatCurrency(autoBetState.profit)}).`, 'error');
+                        autoBetState.isActive = false;
+                    } else if (autoBetState.round >= autoBetState.rounds) {
+                         logToConsole(`Autobet dừng: Hoàn thành ${autoBetState.rounds} vòng.`, 'info');
+                        autoBetState.isActive = false;
+                    }
+                    autoBetState.round++;
+                }
+                 // Reset game to manual mode
+                 startNewRound();
+            }
+
+            init();
+        });
+    } catch (e) {
+        document.body.innerHTML = `<div style="color:white; padding: 20px;">Rất tiếc, đã xảy ra lỗi nghiêm trọng khi khởi tạo game. Vui lòng thử tải lại trang.<br><br>Chi tiết lỗi: ${e.message}</div>`;
+        console.error("Fatal error during game initialization:", e);
+    }
+    </script>
+</body>
+</html>
